@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
-import { AnimatePresence } from 'framer-motion';
-import { Layers, LogOut, Maximize, Minus, Network, Plus, Settings, Users } from 'lucide-react';
+import { AnimatePresence, motion } from 'framer-motion';
+import { Layers, LocateFixed, LogOut, Minus, Network, Plus, Settings, Users } from 'lucide-react';
 import type { Area, OrgData, Person, Rect, User } from '../types';
 import { indexOrg } from '../org';
 import { layoutAreas, NH, NW } from '../layout';
@@ -41,6 +41,9 @@ export default function MapView({
   const [far, setFar] = useState(false);
   const [zoomPct, setZoomPct] = useState(100);
   const [grabbing, setGrabbing] = useState(false);
+  const [lost, setLost] = useState(false); // el organigrama quedó fuera de vista o muy lejos
+  const layoutRef = useRef(layout);
+  layoutRef.current = layout;
 
   const [detail, setDetail] = useState<{ areaId: number; rect: Rect | null } | null>(null);
   const [exitRect, setExitRect] = useState<Rect | null>(null);
@@ -53,6 +56,21 @@ export default function MapView({
     if (worldRef.current) worldRef.current.style.transform = `translate3d(${x}px, ${y}px, 0) scale(${k})`;
     setFar(k < FAR_K);
     setZoomPct(Math.round(k * 100));
+
+    // ¿Cuánto del organigrama se ve? Si casi nada, o quedó muy chico, se ofrece centrarlo.
+    const vp = vpRef.current;
+    const L = layoutRef.current;
+    if (vp && L.width) {
+      const vw = vp.clientWidth;
+      const vh = vp.clientHeight - TOP_GAP;
+      const cw = L.width * k;
+      const ch = L.height * k;
+      const ix = Math.max(0, Math.min(x + cw, vw) - Math.max(x, 0));
+      const iy = Math.max(0, Math.min(y + ch, vh + TOP_GAP) - Math.max(y, TOP_GAP));
+      const visible = (ix * iy) / Math.min(cw * ch, vw * vh);
+      const tiny = cw < vw * 0.3 && ch < vh * 0.3;
+      setLost(visible < 0.5 || tiny);
+    }
   }, []);
 
   const stopAnim = () => cancelAnimationFrame(anim.current);
@@ -117,6 +135,27 @@ export default function MapView({
     const my = vp.clientHeight / 2;
     animateTo({ k, x: mx - (mx - c.x) * (k / c.k), y: my - (my - c.y) * (k / c.k) }, 280);
   };
+
+  const recenter = () => animateTo(fitCam(), 650);
+
+  // Tecla C: centrar el organigrama (si no se está escribiendo)
+  const recenterRef = useRef(recenter);
+  recenterRef.current = recenter;
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const el = e.target as HTMLElement;
+      if (e.ctrlKey || e.metaKey || e.altKey || el.closest('input, textarea, select, [contenteditable]')) return;
+      if (e.key === 'c' || e.key === 'C') recenterRef.current();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  // Al cambiar el tamaño de la ventana, recalcular si el organigrama sigue a la vista
+  useEffect(() => {
+    window.addEventListener('resize', apply);
+    return () => window.removeEventListener('resize', apply);
+  }, [apply]);
 
   // Zoom con la rueda del mouse, centrado en el cursor
   useEffect(() => {
@@ -348,11 +387,36 @@ export default function MapView({
             <button className="icon-btn" onClick={() => zoomBy(1 / 1.35)} aria-label="Alejar">
               <Minus size={18} />
             </button>
-            <button className="icon-btn" onClick={() => animateTo(fitCam(), 600)} aria-label="Ver todo" title="Ver todo">
-              <Maximize size={17} />
+            <button className="icon-btn" onClick={recenter} aria-label="Centrar organigrama" title="Centrar organigrama (tecla C)">
+              <LocateFixed size={17} />
             </button>
           </div>
-          <div className="map-hint">Arrastra para moverte · Rueda para acercar · Clic en un área para abrirla</div>
+          <AnimatePresence mode="wait" initial={false}>
+            {lost ? (
+              <motion.button
+                key="center"
+                className="btn primary center-btn"
+                onClick={recenter}
+                initial={{ opacity: 0, y: 12, x: '-50%' }}
+                animate={{ opacity: 1, y: 0, x: '-50%' }}
+                exit={{ opacity: 0, y: 12, x: '-50%' }}
+                transition={{ duration: 0.2 }}
+              >
+                <LocateFixed size={17} /> Centrar organigrama
+              </motion.button>
+            ) : (
+              <motion.div
+                key="hint"
+                className="map-hint"
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.2 }}
+              >
+                Arrastra para moverte · Rueda para acercar · Clic en un área para abrirla
+              </motion.div>
+            )}
+          </AnimatePresence>
         </>
       )}
 

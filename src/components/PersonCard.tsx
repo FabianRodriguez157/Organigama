@@ -1,5 +1,5 @@
 import { motion } from 'framer-motion';
-import { Copy, Hash, Mail, Phone, X } from 'lucide-react';
+import { Copy, Mail, Phone, X } from 'lucide-react';
 import type { CSSProperties, ReactNode } from 'react';
 import type { Person } from '../types';
 import type { OrgIndex } from '../org';
@@ -84,9 +84,8 @@ export default function PersonCard({
 
         <div className="pc-rows">
           <InfoRow icon={<Phone size={18} />} label="Teléfono" value={person.phone} href={`tel:${person.phone.replace(/\s/g, '')}`} />
-          <InfoRow icon={<Hash size={18} />} label="Anexo" value={person.extension} />
           <InfoRow icon={<Mail size={18} />} label="Correo" value={person.email} href={`mailto:${person.email}`} />
-          {!person.phone && !person.extension && !person.email && <p className="muted center">Sin datos de contacto registrados.</p>}
+          {!person.phone && !person.email && <p className="muted center">Sin datos de contacto registrados.</p>}
         </div>
 
         {(manager || team.length > 0) && (

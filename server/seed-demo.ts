@@ -26,7 +26,7 @@ function fakePerson() {
     name: `${f} ${l1} ${l2}`,
     email: `${slug}${seq}@miempresa.com`,
     phone: `9${String(10000000 + ((seq * 7919) % 89999999)).padStart(8, '0')}`,
-    extension: String(100 + seq),
+    extension: '',
   };
 }
 

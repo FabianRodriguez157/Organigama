@@ -227,7 +227,7 @@ export default function AdminPanel({
                           <UserRound size={28} />
                         </span>
                         <strong>Persona</strong>
-                        <small>{data.areas.length ? 'Colaborador con su cargo, teléfono, anexo y correo.' : 'Primero crea un área.'}</small>
+                        <small>{data.areas.length ? 'Colaborador con su cargo, teléfono y correo.' : 'Primero crea un área.'}</small>
                       </button>
                     </div>
                   </div>
@@ -289,7 +289,7 @@ function Welcome({ data, onAdd }: { data: OrgData; onAdd: () => void }) {
           Pulsa <strong>Agregar</strong> y elige <em>Área nueva</em>. Indica de qué área depende y su color.
         </li>
         <li>
-          Agrega <em>Personas</em> a cada área con su cargo, teléfono, anexo y correo. Marca quién es el jefe.
+          Agrega <em>Personas</em> a cada área con su cargo, teléfono y correo. Marca quién es el jefe.
         </li>
         <li>
           ¿Son muchas personas? En la pestaña <strong>Excel</strong> descarga la plantilla, llénala y súbela.

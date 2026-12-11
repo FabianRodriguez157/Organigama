@@ -2,9 +2,9 @@
 
 Organigrama de la empresa en forma de mapa: con zoom, búsqueda, login y base de datos.
 
-- **Mapa**: las áreas aparecen como bloques de color. Se navega arrastrando y con la rueda del mouse. Al alejar la vista solo se ven los nombres en grande.
+- **Mapa**: las áreas aparecen como bloques de color. Se navega arrastrando y con la rueda del mouse. Al alejar la vista solo se ven los nombres en grande. Si te alejas o te mueves demasiado aparece el botón **Centrar organigrama** (también con la tecla `C` o el botón de mira junto al zoom).
 - **Área**: al hacer clic se amplía con una animación y muestra a las personas con su cargo, el jefe arriba y las subáreas.
-- **Persona**: al hacer clic se abre su tarjeta con teléfono, anexo y correo (con botón para copiar), a quién reporta y quiénes tiene a su cargo.
+- **Persona**: al hacer clic se abre su tarjeta con teléfono y correo (con botón para copiar), a quién reporta y quiénes tiene a su cargo.
 - **Buscador** (`Ctrl + K`): busca por nombre, cargo, correo o área.
 - **Administrador**: arma el organigrama con «Agregar → Área nueva / Persona», indicando dónde va cada cosa y el color de cada área. También gestiona los usuarios (lector o administrador).
 - **Excel**: importa muchas personas de una vez desde una plantilla, con vista previa antes de guardar. También exporta el organigrama actual.
@@ -53,7 +53,7 @@ Para limpiar el organigrama, ve a **Administrar → Ajustes → Limpiar organigr
 
 En **Administrar → Excel**:
 
-1. **Descargar plantilla**. Cada fila es una persona, con estas columnas: Área, Área superior, Nombre, Cargo, Es jefe (Sí/No), Teléfono, Anexo, Correo, Reporta a y Color del área. Solo «Área» es obligatoria.
+1. **Descargar plantilla**. Cada fila es una persona, con estas columnas: Área, Área superior, Nombre, Cargo, Es jefe (Sí/No), Teléfono, Correo, Reporta a y Color del área. Solo «Área» es obligatoria.
 2. Llénala. El programa también reconoce otros nombres de columna habituales («Puesto», «Celular», «E-mail», «Depende de», «Jefe directo»…) y salta las filas de título que haya sobre los encabezados.
 3. Elige el modo:
    - **Agregar / actualizar**: conserva lo actual. Reconoce a cada persona por su correo, o por nombre + área. Las celdas vacías no borran datos ya registrados.

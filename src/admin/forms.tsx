@@ -201,7 +201,6 @@ export function PersonForm({
     reports_to: item?.reports_to ?? null,
     is_head: !!item?.is_head,
     phone: item?.phone ?? '',
-    extension: item?.extension ?? '',
     email: item?.email ?? '',
     sort_order: item?.sort_order ?? 0,
   });
@@ -334,14 +333,10 @@ export function PersonForm({
         </span>
       </label>
 
-      <div className="grid-3">
+      <div className="grid-2">
         <label className="field">
           <span>Teléfono / celular</span>
           <input value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} placeholder="Ej. 987 654 321" inputMode="tel" />
-        </label>
-        <label className="field">
-          <span>Anexo</span>
-          <input value={f.extension} onChange={(e) => setF({ ...f, extension: e.target.value })} placeholder="Ej. 204" />
         </label>
         <label className="field">
           <span>Correo</span>

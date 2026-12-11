@@ -3,7 +3,7 @@ import writeXlsxFile from 'write-excel-file/browser';
 import type { Area, OrgData } from './types';
 import { norm } from './utils';
 
-export type RowKey = 'area' | 'parent' | 'name' | 'position' | 'is_head' | 'phone' | 'extension' | 'email' | 'reports_to' | 'color';
+export type RowKey = 'area' | 'parent' | 'name' | 'position' | 'is_head' | 'phone' | 'email' | 'reports_to' | 'color';
 export type ParsedRow = Record<RowKey, string> & { row: number };
 
 /** Columnas de la plantilla, en orden, con los nombres alternativos que se aceptan. */
@@ -14,7 +14,6 @@ export const COLUMNS: { key: RowKey; title: string; width: number; aliases: stri
   { key: 'position', title: 'Cargo', width: 30, aliases: ['cargo', 'puesto'] },
   { key: 'is_head', title: 'Es jefe (Sí/No)', width: 15, aliases: ['es jefe', 'jefe', 'jefe de area', 'responsable'] },
   { key: 'phone', title: 'Teléfono', width: 16, aliases: ['telefono', 'celular', 'telefono celular', 'movil', 'numero'] },
-  { key: 'extension', title: 'Anexo', width: 10, aliases: ['anexo', 'extension', 'ext'] },
   { key: 'email', title: 'Correo', width: 32, aliases: ['correo', 'email', 'e mail', 'correo electronico', 'mail'] },
   { key: 'reports_to', title: 'Reporta a (correo o nombre)', width: 32, aliases: ['reporta a', 'jefe directo', 'reporta'] },
   { key: 'color', title: 'Color del área', width: 14, aliases: ['color', 'color del area'] },
@@ -57,12 +56,12 @@ export async function downloadTemplate() {
 export function templateBlob() {
   const ex = (...v: string[]) => v;
   const examples = [
-    ex('Gerencia General', '', 'Ana Torres Ríos', 'Gerente General', 'Sí', '987654321', '100', 'atorres@empresa.com', '', '#0f172a'),
-    ex('Gerencia General', '', 'Luis Paredes Vega', 'Asistente de Gerencia', '', '987654322', '101', 'lparedes@empresa.com', '', ''),
-    ex('Finanzas', 'Gerencia General', 'María Quispe Flores', 'Jefa de Finanzas', 'Sí', '987654323', '200', 'mquispe@empresa.com', 'atorres@empresa.com', '#2563eb'),
-    ex('Contabilidad', 'Finanzas', 'Jorge Huamán Silva', 'Contador General', 'Sí', '', '210', 'jhuaman@empresa.com', '', '#3b82f6'),
-    ex('Contabilidad', 'Finanzas', 'Rosa Castillo Díaz', 'Analista contable', '', '', '211', 'rcastillo@empresa.com', '', ''),
-    ex('Tesorería', 'Finanzas', '', '', '', '', '', '', '', '#60a5fa'),
+    ex('Gerencia General', '', 'Ana Torres Ríos', 'Gerente General', 'Sí', '987654321', 'atorres@empresa.com', '', '#1d2621'),
+    ex('Gerencia General', '', 'Luis Paredes Vega', 'Asistente de Gerencia', '', '987654322', 'lparedes@empresa.com', '', ''),
+    ex('Finanzas', 'Gerencia General', 'María Quispe Flores', 'Jefa de Finanzas', 'Sí', '987654323', 'mquispe@empresa.com', 'atorres@empresa.com', '#38506b'),
+    ex('Contabilidad', 'Finanzas', 'Jorge Huamán Silva', 'Contador General', 'Sí', '', 'jhuaman@empresa.com', '', '#4f6d8a'),
+    ex('Contabilidad', 'Finanzas', 'Rosa Castillo Díaz', 'Analista contable', '', '', 'rcastillo@empresa.com', '', ''),
+    ex('Tesorería', 'Finanzas', '', '', '', '', '', '', '#6a86a1'),
   ];
   const instructions = [
     ['Cómo llenar la plantilla'],
@@ -73,7 +72,7 @@ export function templateBlob() {
     ['• Para crear un área sin personas, llena solo “Área” (y opcionalmente “Área superior” y “Color”).'],
     ['• “Es jefe”: escribe Sí para el jefe o responsable del área.'],
     ['• “Reporta a”: correo (recomendado) o nombre de su jefe directo. Si lo dejas vacío, queda bajo el jefe de su área.'],
-    ['• “Color del área”: código como #2563eb. Si lo dejas vacío se asigna uno automáticamente.'],
+    ['• “Color del área”: código como #2f5d46. Si lo dejas vacío se asigna uno automáticamente.'],
     ['• Los nombres de las áreas deben ser únicos (no dos áreas llamadas igual).'],
     ['• Si importas en modo “Agregar / actualizar”, las personas se reconocen por su correo (o por nombre + área).'],
   ].map((r, i) => (i === 0 ? [{ value: r[0], fontWeight: 'bold' as const, fontSize: 14 }] : r));
@@ -109,11 +108,11 @@ export function exportBlob(data: OrgData) {
   for (const a of ordered) {
     const parent = a.parent_id != null ? (areaById.get(a.parent_id)?.name ?? '') : '';
     const people = data.people.filter((p) => p.area_id === a.id);
-    if (!people.length) rows.push([a.name, parent, '', '', '', '', '', '', '', a.color]);
+    if (!people.length) rows.push([a.name, parent, '', '', '', '', '', '', a.color]);
     people.forEach((p, i) => {
       const boss = p.reports_to != null ? personById.get(p.reports_to) : undefined;
       rows.push([
-        a.name, parent, p.name, p.position, p.is_head ? 'Sí' : '', p.phone, p.extension, p.email,
+        a.name, parent, p.name, p.position, p.is_head ? 'Sí' : '', p.phone, p.email,
         boss ? boss.email || boss.name : '', i === 0 ? a.color : '',
       ]);
     });

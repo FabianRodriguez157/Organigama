@@ -25,9 +25,17 @@ export type ImportResult = {
   errors: string[];
 };
 
-const PALETTE = ['#2563eb', '#7c3aed', '#db2777', '#ea580c', '#16a34a', '#0891b2', '#ca8a04', '#dc2626', '#4f46e5', '#0d9488', '#9333ea', '#475569'];
+const PALETTE = ['#2f5d46', '#4f6d8a', '#a07d45', '#8a4b3c', '#5b6b3a', '#3e7c7b', '#6b4e71', '#9a6a3a', '#38506b', '#7a3e4d', '#5a7a63', '#5d6670'];
 const key = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').trim().toLowerCase().replace(/\s+/g, ' ');
-const yes = (s: string) => ['si', 'sí', 'x', '1', 'true', 'verdadero', 'yes', 'jefe'].includes(key(s));
+/** Columna "Responsable": Sí/Jefe/Gerente/Director/Presidente (también en femenino). Vacío o "No" = no es responsable. */
+const TITLE_WORDS: Record<string, string> = {
+  si: 'jefe', x: 'jefe', '1': 'jefe', true: 'jefe', verdadero: 'jefe', yes: 'jefe',
+  jefe: 'jefe', jefa: 'jefe', 'jefe de area': 'jefe', 'jefa de area': 'jefe', responsable: 'jefe',
+  gerente: 'gerente', gerenta: 'gerente', director: 'director', directora: 'director',
+  presidente: 'presidente', presidenta: 'presidente',
+};
+const headOf = (s: string) => TITLE_WORDS[key(s)] ?? '';
+const yes = (s: string) => headOf(s) !== '';
 const str = (v: unknown, max: number) => (v == null ? '' : String(v).trim().slice(0, max));
 
 class Rollback extends Error {}
@@ -164,14 +172,14 @@ export function runImport(rawRows: unknown, mode: 'merge' | 'replace', dryRun: b
     existing.forEach((p) => index(p.id, p.name, p.email, p.area_id));
 
     const insPerson = db.prepare(
-      'INSERT INTO people (area_id, name, position, phone, extension, email, is_head, sort_order) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+      'INSERT INTO people (area_id, name, position, phone, extension, email, is_head, head_title, sort_order) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
     );
     // Al actualizar, una celda vacía no borra lo que ya estaba registrado
     const updPerson = db.prepare(
       `UPDATE people SET area_id = ?, name = ?,
          position = COALESCE(NULLIF(?, ''), position), phone = COALESCE(NULLIF(?, ''), phone),
          extension = COALESCE(NULLIF(?, ''), extension), email = COALESCE(NULLIF(?, ''), email),
-         is_head = COALESCE(?, is_head), sort_order = ? WHERE id = ?`,
+         is_head = COALESCE(?, is_head), head_title = COALESCE(?, head_title), sort_order = ? WHERE id = ?`,
     );
     const imported: { id: number; r: ImportRow }[] = [];
     const seenInFile = new Map<number, number>();
@@ -181,16 +189,17 @@ export function runImport(rawRows: unknown, mode: 'merge' | 'replace', dryRun: b
       const areaId = areaIds.get(key(r.area))!;
       const found = (r.email && byEmail.get(key(r.email))) || byNameArea.get(`${key(r.name)}|${areaId}`);
       const head = yes(r.is_head) ? 1 : 0;
+      const title = headOf(r.is_head);
       let id: number;
       if (found) {
         if (seenInFile.has(found)) {
           res.warnings.push(`Fila ${r.row}: “${r.name}” está repetido(a) (también en la fila ${seenInFile.get(found)}); se usarán los datos de la última fila.`);
         }
-        updPerson.run(areaId, r.name, r.position, r.phone, r.extension, r.email, has('is_head') ? head : null, order++, found);
+        updPerson.run(areaId, r.name, r.position, r.phone, r.extension, r.email, has('is_head') ? head : null, has('is_head') ? title : null, order++, found);
         id = found;
         if (!seenInFile.has(found)) res.peopleUpdated++;
       } else {
-        id = Number(insPerson.run(areaId, r.name, r.position, r.phone, r.extension, r.email, head, order++).lastInsertRowid);
+        id = Number(insPerson.run(areaId, r.name, r.position, r.phone, r.extension, r.email, head, title, order++).lastInsertRowid);
         res.peopleCreated++;
         if (!r.position) res.warnings.push(`Fila ${r.row}: “${r.name}” no tiene cargo.`);
       }

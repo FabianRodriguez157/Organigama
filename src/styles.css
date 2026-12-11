@@ -559,3 +559,14 @@ body, .topbar, .tree-pane, .editor-pane, .panel-card, .detail-panel, .person-car
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; }
 }
+
+/* tipo de responsable (jefe, gerente, director, presidente) */
+.head-box { border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; margin: 0 0 16px; background: var(--surface-2); transition: border-color 0.2s, background-color 0.2s; }
+.head-box.on { border-color: var(--brand-soft-2); background: var(--brand-soft); }
+.head-box .check { margin: 0; padding: 0; border: 0; background: transparent; }
+.head-titles { display: grid; gap: 8px; margin: 12px 0 2px 30px; }
+.head-titles > span { font-size: 13px; font-weight: 600; color: var(--ink-2); }
+.seg { display: inline-flex; flex-wrap: wrap; gap: 4px; padding: 4px; background: var(--surface); border: 1px solid var(--line); border-radius: 11px; justify-self: start; }
+.seg button { height: 34px; padding: 0 14px; border: 0; border-radius: 8px; background: transparent; font-weight: 600; font-size: 14px; color: var(--muted); transition: background-color 0.15s, color 0.15s; }
+.seg button:hover { color: var(--ink); }
+.seg button.on { background: var(--brand); color: #fff; box-shadow: var(--shadow-sm); }

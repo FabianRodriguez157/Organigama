@@ -1,7 +1,7 @@
 import { useMemo, useState, type CSSProperties } from 'react';
 import { motion } from 'framer-motion';
 import { ChevronRight, Layers, Search, Users, X } from 'lucide-react';
-import type { Area, Person, Rect } from '../types';
+import { headLabel, type Area, type Person, type Rect } from '../types';
 import { peopleTree, type OrgIndex, type PNode } from '../org';
 import { norm, readableText } from '../utils';
 import Avatar from './Avatar';
@@ -14,7 +14,7 @@ function PersonChip({ p, color, highlight, onClick }: { p: Person; color: string
         <strong>{p.name}</strong>
         <small>{p.position}</small>
       </span>
-      {p.is_head ? <span className="badge">Jefe</span> : null}
+      {p.is_head ? <span className="badge">{headLabel(p)}</span> : null}
     </button>
   );
 }

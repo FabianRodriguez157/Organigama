@@ -1,6 +1,6 @@
 import readXlsxFile from 'read-excel-file/browser';
 import writeXlsxFile from 'write-excel-file/browser';
-import type { Area, OrgData } from './types';
+import { headLabel, type Area, type OrgData } from './types';
 import { norm } from './utils';
 
 export type RowKey = 'area' | 'parent' | 'name' | 'position' | 'is_head' | 'phone' | 'email' | 'reports_to' | 'color';
@@ -12,7 +12,7 @@ export const COLUMNS: { key: RowKey; title: string; width: number; aliases: stri
   { key: 'parent', title: 'Área superior', width: 28, aliases: ['area superior', 'depende de', 'area padre', 'superior'] },
   { key: 'name', title: 'Nombre', width: 30, aliases: ['nombre', 'nombres', 'nombre completo', 'colaborador', 'persona', 'apellidos y nombres', 'nombres y apellidos'] },
   { key: 'position', title: 'Cargo', width: 30, aliases: ['cargo', 'puesto'] },
-  { key: 'is_head', title: 'Es jefe (Sí/No)', width: 15, aliases: ['es jefe', 'jefe', 'jefe de area', 'responsable'] },
+  { key: 'is_head', title: 'Responsable (Jefe/Gerente/Director/Presidente)', width: 22, aliases: ['responsable', 'es jefe', 'jefe', 'jefe de area', 'es responsable', 'tipo de responsable'] },
   { key: 'phone', title: 'Teléfono', width: 16, aliases: ['telefono', 'celular', 'telefono celular', 'movil', 'numero'] },
   { key: 'email', title: 'Correo', width: 32, aliases: ['correo', 'email', 'e mail', 'correo electronico', 'mail'] },
   { key: 'reports_to', title: 'Reporta a (correo o nombre)', width: 32, aliases: ['reporta a', 'jefe directo', 'reporta'] },
@@ -56,10 +56,10 @@ export async function downloadTemplate() {
 export function templateBlob() {
   const ex = (...v: string[]) => v;
   const examples = [
-    ex('Gerencia General', '', 'Ana Torres Ríos', 'Gerente General', 'Sí', '987654321', 'atorres@empresa.com', '', '#1d2621'),
+    ex('Gerencia General', '', 'Ana Torres Ríos', 'Gerente General', 'Gerente', '987654321', 'atorres@empresa.com', '', '#1d2621'),
     ex('Gerencia General', '', 'Luis Paredes Vega', 'Asistente de Gerencia', '', '987654322', 'lparedes@empresa.com', '', ''),
-    ex('Finanzas', 'Gerencia General', 'María Quispe Flores', 'Jefa de Finanzas', 'Sí', '987654323', 'mquispe@empresa.com', 'atorres@empresa.com', '#38506b'),
-    ex('Contabilidad', 'Finanzas', 'Jorge Huamán Silva', 'Contador General', 'Sí', '', 'jhuaman@empresa.com', '', '#4f6d8a'),
+    ex('Finanzas', 'Gerencia General', 'María Quispe Flores', 'Jefa de Finanzas', 'Jefe', '987654323', 'mquispe@empresa.com', 'atorres@empresa.com', '#38506b'),
+    ex('Contabilidad', 'Finanzas', 'Jorge Huamán Silva', 'Contador General', 'Jefe', '', 'jhuaman@empresa.com', '', '#4f6d8a'),
     ex('Contabilidad', 'Finanzas', 'Rosa Castillo Díaz', 'Analista contable', '', '', 'rcastillo@empresa.com', '', ''),
     ex('Tesorería', 'Finanzas', '', '', '', '', '', '', '#6a86a1'),
   ];
@@ -70,7 +70,7 @@ export function templateBlob() {
     ['• “Área superior” indica de qué área depende. Déjalo vacío para el área más alta (ej. Gerencia General).'],
     ['• Basta con poner el “Área superior” en una de las filas de esa área.'],
     ['• Para crear un área sin personas, llena solo “Área” (y opcionalmente “Área superior” y “Color”).'],
-    ['• “Es jefe”: escribe Sí para el jefe o responsable del área.'],
+    ['• “Responsable”: para quien está a cargo del área escribe Jefe, Gerente, Director o Presidente (también vale «Sí», que cuenta como Jefe). Déjalo vacío para el resto.'],
     ['• “Reporta a”: correo (recomendado) o nombre de su jefe directo. Si lo dejas vacío, queda bajo el jefe de su área.'],
     ['• “Color del área”: código como #2f5d46. Si lo dejas vacío se asigna uno automáticamente.'],
     ['• Los nombres de las áreas deben ser únicos (no dos áreas llamadas igual).'],
@@ -112,7 +112,7 @@ export function exportBlob(data: OrgData) {
     people.forEach((p, i) => {
       const boss = p.reports_to != null ? personById.get(p.reports_to) : undefined;
       rows.push([
-        a.name, parent, p.name, p.position, p.is_head ? 'Sí' : '', p.phone, p.email,
+        a.name, parent, p.name, p.position, headLabel(p), p.phone, p.email,
         boss ? boss.email || boss.name : '', i === 0 ? a.color : '',
       ]);
     });

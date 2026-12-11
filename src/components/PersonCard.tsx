@@ -1,7 +1,7 @@
 import { motion } from 'framer-motion';
 import { Copy, Mail, Phone, X } from 'lucide-react';
 import type { CSSProperties, ReactNode } from 'react';
-import type { Person } from '../types';
+import { headLabel, type Person } from '../types';
 import type { OrgIndex } from '../org';
 import Avatar from './Avatar';
 import { useUi } from './ui';
@@ -77,7 +77,7 @@ export default function PersonCard({
             <div className="pc-area">
               <span className="dot" style={{ background: color }} />
               {[...ancestors.slice(-1).map((a) => a.name), area.name].join(' › ')}
-              {person.is_head ? <span className="badge">Jefe de área</span> : null}
+              {person.is_head ? <span className="badge">{headLabel(person)}</span> : null}
             </div>
           )}
         </div>

@@ -18,6 +18,7 @@ export type Person = {
   extension: string;
   email: string;
   is_head: number;
+  head_title?: HeadTitle | '';
   sort_order: number;
   is_demo?: number;
 };
@@ -28,3 +29,17 @@ export type OrgData = { areas: Area[]; people: Person[]; settings: Settings };
 export type Settings = { company_name: string; logo_url: string | null };
 
 export type Rect = { x: number; y: number; w: number; h: number };
+
+/** Tipo de responsable de un área */
+export type HeadTitle = 'jefe' | 'gerente' | 'director' | 'presidente';
+export const HEAD_TITLES: { value: HeadTitle; label: string }[] = [
+  { value: 'jefe', label: 'Jefe' },
+  { value: 'gerente', label: 'Gerente' },
+  { value: 'director', label: 'Director' },
+  { value: 'presidente', label: 'Presidente' },
+];
+/** Etiqueta del responsable ("Gerente", "Director"...); vacío si no es responsable. */
+export function headLabel(p: { is_head: number; head_title?: string | null }): string {
+  if (!p.is_head) return '';
+  return HEAD_TITLES.find((h) => h.value === p.head_title)?.label ?? 'Jefe';
+}

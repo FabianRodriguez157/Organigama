@@ -1,6 +1,6 @@
 import { useMemo, useState, type FormEvent } from 'react';
 import { Check, FolderTree, Loader2, Save, Trash2, UserPlus, UserRound, X } from 'lucide-react';
-import type { Area, OrgData, Person } from '../types';
+import { HEAD_TITLES, headLabel, type Area, type HeadTitle, type OrgData, type Person } from '../types';
 import { api } from '../api';
 import { PALETTE } from '../utils';
 import { useUi } from '../components/ui';
@@ -200,6 +200,7 @@ export function PersonForm({
     area_id: item?.area_id ?? areaId ?? data.areas[0]?.id ?? 0,
     reports_to: item?.reports_to ?? null,
     is_head: !!item?.is_head,
+    head_title: (item?.head_title || 'jefe') as HeadTitle,
     phone: item?.phone ?? '',
     email: item?.email ?? '',
     sort_order: item?.sort_order ?? 0,
@@ -322,16 +323,37 @@ export function PersonForm({
         </label>
       </div>
 
-      <label className="check">
-        <input type="checkbox" checked={f.is_head} onChange={(e) => setF({ ...f, is_head: e.target.checked })} />
-        <span>
-          <strong>Es jefe / responsable de esta área</strong>
-          <small>
-            Aparece arriba en el área y su nombre se muestra en el mapa.
-            {f.is_head && currentHead ? ` Ya figura como jefe: ${currentHead.name}.` : ''}
-          </small>
-        </span>
-      </label>
+      <div className={`head-box ${f.is_head ? 'on' : ''}`}>
+        <label className="check">
+          <input type="checkbox" checked={f.is_head} onChange={(e) => setF({ ...f, is_head: e.target.checked })} />
+          <span>
+            <strong>Es responsable de esta área</strong>
+            <small>
+              Aparece arriba en el área y su nombre se muestra en el mapa.
+              {f.is_head && currentHead ? ` Ya figura como responsable: ${currentHead.name} (${headLabel(currentHead)}).` : ''}
+            </small>
+          </span>
+        </label>
+        {f.is_head && (
+          <div className="head-titles">
+            <span>¿Qué tipo de responsable es?</span>
+            <div className="seg" role="radiogroup" aria-label="Tipo de responsable">
+              {HEAD_TITLES.map((h) => (
+                <button
+                  key={h.value}
+                  type="button"
+                  role="radio"
+                  aria-checked={f.head_title === h.value}
+                  className={f.head_title === h.value ? 'on' : ''}
+                  onClick={() => setF({ ...f, head_title: h.value })}
+                >
+                  {h.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
 
       <div className="grid-2">
         <label className="field">

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Layers, LocateFixed, LogOut, Minus, Network, Plus, Settings, Users } from 'lucide-react';
-import type { Area, OrgData, Person, Rect, User } from '../types';
+import { headLabel, type Area, type OrgData, type Person, type Rect, type User } from '../types';
 import { indexOrg } from '../org';
 import { layoutAreas, NH, NW } from '../layout';
 import { clamp, readableText } from '../utils';
@@ -299,7 +299,7 @@ export default function MapView({
                   <Layers size={14} /> {subs}
                 </span>
               )}
-              {head && <span className="area-head">{head.name}</span>}
+              {head && <span className="area-head" title={`${headLabel(head)}: ${head.name}`}>{head.name}</span>}
             </span>
           </button>
         );

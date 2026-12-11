@@ -4,7 +4,7 @@ import {
   Building2, ChevronDown, FileSpreadsheet, ChevronRight, FolderPlus, FolderTree, KeyRound, Layers, LogOut, Map as MapIcon,
   Eraser, Laptop, Loader2, Moon, Trash2, Network, Palette, Plus, Search, Settings2, Sun, UserPlus, UserRound, Users,
 } from 'lucide-react';
-import type { Area, OrgData, Person, User } from '../types';
+import { headLabel, type Area, type OrgData, type Person, type User } from '../types';
 import { api } from '../api';
 import { indexOrg } from '../org';
 import { norm } from '../utils';
@@ -127,7 +127,7 @@ export default function AdminPanel({
                   <strong>{p.name}</strong>
                   <small>{p.position}</small>
                 </span>
-                {p.is_head ? <span className="badge">Jefe</span> : null}
+                {p.is_head ? <span className="badge">{headLabel(p)}</span> : null}
               </button>
             ))}
             {subs.map((s) => renderArea(s, depth + 1))}
@@ -289,7 +289,7 @@ function Welcome({ data, onAdd }: { data: OrgData; onAdd: () => void }) {
           Pulsa <strong>Agregar</strong> y elige <em>Área nueva</em>. Indica de qué área depende y su color.
         </li>
         <li>
-          Agrega <em>Personas</em> a cada área con su cargo, teléfono y correo. Marca quién es el jefe.
+          Agrega <em>Personas</em> a cada área con su cargo, teléfono y correo. Marca quién es el responsable (jefe, gerente, director o presidente).
         </li>
         <li>
           ¿Son muchas personas? En la pestaña <strong>Excel</strong> descarga la plantilla, llénala y súbela.

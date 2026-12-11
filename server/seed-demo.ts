@@ -77,16 +77,17 @@ const org: Spec = {
 
 const insArea = db.prepare('INSERT INTO areas (parent_id, name, description, color, sort_order, is_demo) VALUES (?, ?, ?, ?, ?, 1)');
 const insPerson = db.prepare(
-  'INSERT INTO people (area_id, reports_to, name, position, phone, extension, email, is_head, sort_order, is_demo) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1)',
+  'INSERT INTO people (area_id, reports_to, name, position, phone, extension, email, is_head, head_title, sort_order, is_demo) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)',
 );
 
 function add(spec: Spec, parentArea: number | null, parentHead: number | null, order: number) {
   const areaId = Number(insArea.run(parentArea, spec.name, spec.description ?? '', spec.color, order).lastInsertRowid);
   const h = fakePerson();
-  const headId = Number(insPerson.run(areaId, parentHead, h.name, spec.head, h.phone, h.extension, h.email, 1, 0).lastInsertRowid);
+  const title = /^gerente/i.test(spec.head) ? 'gerente' : /^director/i.test(spec.head) ? 'director' : /^president/i.test(spec.head) ? 'presidente' : 'jefe';
+  const headId = Number(insPerson.run(areaId, parentHead, h.name, spec.head, h.phone, h.extension, h.email, 1, title, 0).lastInsertRowid);
   spec.roles.forEach((role, i) => {
     const p = fakePerson();
-    insPerson.run(areaId, null, p.name, role, p.phone, p.extension, p.email, 0, i + 1);
+    insPerson.run(areaId, null, p.name, role, p.phone, p.extension, p.email, 0, '', i + 1);
   });
   spec.children?.forEach((c, i) => add(c, areaId, headId, i));
 }

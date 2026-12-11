@@ -1,7 +1,7 @@
 import express, { type NextFunction, type Request, type Response } from 'express';
 import fs from 'node:fs';
 import path from 'node:path';
-import { dataDir, db, ensureAdmin, getSettings, LOGO_EXTS, logoPath, rootDir, tx } from './db.ts';
+import { dataDir, db, ensureAdmin, getSettings, headTitle, LOGO_EXTS, logoPath, rootDir, tx } from './db.ts';
 import { hashPassword, newToken, sha256, verifyPassword } from './auth.ts';
 import { runImport } from './import.ts';
 
@@ -244,6 +244,7 @@ function personInput(body: any, id?: number) {
     extension: text(body?.extension, 20),
     email,
     is_head: body?.is_head ? 1 : 0,
+    head_title: headTitle(body?.is_head ? 1 : 0, body?.head_title),
     sort_order: int(body?.sort_order),
   };
 }
@@ -252,10 +253,10 @@ app.post('/api/people', requireAdmin, (req, res) => {
   const p = personInput(req.body);
   const r = db
     .prepare(
-      `INSERT INTO people (area_id, reports_to, name, position, phone, extension, email, is_head, sort_order)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO people (area_id, reports_to, name, position, phone, extension, email, is_head, head_title, sort_order)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     )
-    .run(p.area_id, p.reports_to, p.name, p.position, p.phone, p.extension, p.email, p.is_head, p.sort_order);
+    .run(p.area_id, p.reports_to, p.name, p.position, p.phone, p.extension, p.email, p.is_head, p.head_title, p.sort_order);
   res.status(201).json({ id: Number(r.lastInsertRowid) });
 });
 
@@ -265,8 +266,8 @@ app.put('/api/people/:id', requireAdmin, (req, res) => {
   const p = personInput(req.body, id);
   db.prepare(
     `UPDATE people SET area_id = ?, reports_to = ?, name = ?, position = ?, phone = ?, extension = ?,
-     email = ?, is_head = ?, sort_order = ? WHERE id = ?`,
-  ).run(p.area_id, p.reports_to, p.name, p.position, p.phone, p.extension, p.email, p.is_head, p.sort_order, id);
+     email = ?, is_head = ?, head_title = ?, sort_order = ? WHERE id = ?`,
+  ).run(p.area_id, p.reports_to, p.name, p.position, p.phone, p.extension, p.email, p.is_head, p.head_title, p.sort_order, id);
   res.json({ id });
 });
 

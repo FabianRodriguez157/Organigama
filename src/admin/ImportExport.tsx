@@ -143,7 +143,7 @@ export default function ImportExport({ data, reload }: { data: OrgData; reload: 
             <li><strong>Área</strong> — obligatoria. Donde trabaja la persona.</li>
             <li><strong>Área superior</strong> — de qué área depende (vacío = nivel más alto).</li>
             <li><strong>Nombre</strong> y <strong>Cargo</strong>.</li>
-            <li><strong>Es jefe</strong> — “Sí” para el responsable del área.</li>
+            <li><strong>Responsable</strong> — Jefe, Gerente, Director o Presidente para quien está a cargo del área.</li>
             <li><strong>Teléfono</strong> y <strong>Correo</strong>.</li>
             <li><strong>Reporta a</strong> — correo o nombre del jefe directo (opcional).</li>
             <li><strong>Color del área</strong> — ej. #2f5d46 (opcional).</li>
@@ -295,7 +295,7 @@ export default function ImportExport({ data, reload }: { data: OrgData; reload: 
                           <th>Área superior</th>
                           <th>Nombre</th>
                           <th>Cargo</th>
-                          <th>Jefe</th>
+                          <th>Responsable</th>
                           <th>Correo</th>
                         </tr>
                       </thead>

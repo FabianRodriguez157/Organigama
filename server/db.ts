@@ -60,6 +60,24 @@ for (const table of ['areas', 'people']) {
   if (!cols.some((c) => c.name === 'is_demo')) db.exec(`ALTER TABLE ${table} ADD COLUMN is_demo INTEGER NOT NULL DEFAULT 0`);
 }
 
+// Migración: tipo de responsable (jefe, gerente, director, presidente) de quien está marcado como responsable
+export const HEAD_TITLES = ['jefe', 'gerente', 'director', 'presidente'] as const;
+export type HeadTitle = (typeof HEAD_TITLES)[number];
+{
+  const cols = db.prepare('PRAGMA table_info(people)').all() as { name: string }[];
+  if (!cols.some((c) => c.name === 'head_title')) {
+    db.exec(`ALTER TABLE people ADD COLUMN head_title TEXT NOT NULL DEFAULT ''`);
+    db.exec(`UPDATE people SET head_title = 'jefe' WHERE is_head = 1`);
+  }
+}
+
+/** Normaliza el tipo de responsable; si es responsable y no se indica, queda como "jefe". */
+export function headTitle(isHead: number, value: unknown): HeadTitle | '' {
+  if (!isHead) return '';
+  const v = String(value ?? '').trim().toLowerCase();
+  return (HEAD_TITLES as readonly string[]).includes(v) ? (v as HeadTitle) : 'jefe';
+}
+
 /** Logo de la empresa: un solo archivo  <DATA_DIR>/logo.<ext>  */
 export const LOGO_EXTS = ['png', 'jpg', 'webp', 'svg'] as const;
 export function logoPath(): string | null {

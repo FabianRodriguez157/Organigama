@@ -98,11 +98,11 @@ Para dejarlo corriendo como servicio en Linux puedes usar `pm2` (`pm2 start npm 
 
 ### En el servidor de la empresa (Docker Compose + Cloudflare Tunnel)
 
-El proyecto sigue las reglas de la guía del servidor: carpeta propia, prefijo `organigrama_`, secretos en `.env`, `restart: unless-stopped`, volumen con nombre y sin puertos publicados. La base de datos es SQLite dentro del volumen `organigrama_data`, así que **no necesita un contenedor de PostgreSQL**.
+El proyecto sigue las reglas de la guía del servidor: carpeta propia, prefijo `organigrama_`, secretos en `.env`, `restart: unless-stopped` y volumen con nombre. Como `cloudflared` está instalado en Ubuntu (servicio systemd, opción B de la guía), la app se publica **solo en `127.0.0.1`**, nunca hacia la red. La base de datos es SQLite dentro del volumen `organigrama_data`, así que **no necesita un contenedor de PostgreSQL**.
 
 | Contenedor | Qué hace | Puerto | Datos |
 |---|---|---|---|
-| `organigrama_web` | App completa (web + API), Node 24 | `3001` interno, no se publica | Volumen `organigrama_data` (base de datos) |
+| `organigrama_web` | App completa (web + API), Node 24 | `127.0.0.1:${APP_PORT}` (por defecto 3001) | Volumen `organigrama_data` (base de datos) |
 
 **Instalación (la primera vez):**
 
@@ -113,16 +113,16 @@ cd organigrama
 cp .env.example .env
 nano .env               # poner ADMIN_PASSWORD (openssl rand -base64 18)
 chmod 600 .env
-docker network create tunel 2>/dev/null || true   # si aún no existe
+sudo ss -tlnp | grep :3001   # si sale algo, el puerto está ocupado: cambia APP_PORT en .env
 docker compose up -d --build
 docker compose ps       # debe salir "healthy"
 ```
 
 **Cloudflare:** Zero Trust → Networks → Tunnels → (el túnel) → Public Hostname → Add:
 - **Subdomain:** `organigrama` · **Domain:** el de la empresa
-- **Service:** `HTTP` · **URL:** `organigrama_web:3001`
+- **Service:** `HTTP` · **URL:** `localhost:3001` (o el `APP_PORT` del `.env`)
 
-Esto requiere que `condes_cloudflared` esté conectado a la red `tunel` (opción A de la guía). Si el túnel está instalado directo en Ubuntu (opción B), en `docker-compose.yml` quita `tunel` de `networks`, activa el bloque `ports` (`127.0.0.1:${APP_PORT}:3001`) y en Cloudflare usa `localhost:<APP_PORT>`.
+El túnel es el del servicio `cloudflared` de Ubuntu (el mismo del inventario); no hace falta crear otro.
 
 Entra con el usuario `admin` y la contraseña del `.env`, y cámbiala en Ajustes. `ADMIN_PASSWORD` solo se usa la primera vez, con la base de datos vacía.
 
@@ -158,7 +158,7 @@ Para restaurar: `docker compose stop web`, copia el respaldo como `/app/data/org
 
 | Sistema | Carpeta | Contenedores | Puerto host | Subdominio | Volúmenes a respaldar | Responsable |
 |---|---|---|---|---|---|---|
-| Organigrama | `~/organigrama` | `organigrama_web` | ninguno (opción A) | `organigrama.<dominio>` | `organigrama_data` | Área de TI |
+| Organigrama | `~/organigrama` | `organigrama_web` | `127.0.0.1:3001` | `organigrama.<dominio>` | `organigrama_data` | Área de TI |
 
 **Respaldo sin Docker:** `npm run backup` crea una copia en `data/respaldos/`.
 

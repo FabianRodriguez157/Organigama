@@ -23,7 +23,7 @@ export const COLUMNS: { key: RowKey; title: string; width: number; aliases: stri
 const headerKey = (s: string) =>
   norm(s).replace(/\(.*?\)/g, ' ').replace(/[^a-z0-9]+/g, ' ').trim();
 
-const HEADER_STYLE = { fontWeight: 'bold' as const, backgroundColor: '#14532d', textColor: '#ffffff' };
+const HEADER_STYLE = { fontWeight: 'bold' as const, backgroundColor: '#234838', textColor: '#ffffff' };
 
 function build(sheets: { sheet: string; data: unknown[][]; widths?: number[] }[]) {
   return writeXlsxFile(

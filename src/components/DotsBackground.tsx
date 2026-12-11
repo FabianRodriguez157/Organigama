@@ -67,8 +67,8 @@ export default function DotsBackground() {
       const time = reduce ? 0 : t / 1000;
 
       const dark = root.dataset.theme === 'dark';
-      const dotRgb = dark ? '110,150,128' : '100,122,110';
-      const glowRgb = dark ? '74,222,128' : '22,163,74';
+      const dotRgb = dark ? '112,128,120' : '105,117,110';
+      const glowRgb = dark ? '120,166,142' : '47,93,70';
       const dotMul = dark ? 0.85 : 1;
       const glowMul = dark ? 1.15 : 1;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);

@@ -21,8 +21,8 @@ export function readableText(hex: string) {
 }
 
 export const PALETTE = [
-  '#2563eb', '#7c3aed', '#db2777', '#ea580c', '#16a34a', '#0891b2',
-  '#ca8a04', '#dc2626', '#4f46e5', '#0d9488', '#9333ea', '#475569',
+  '#2f5d46', '#4f6d8a', '#a07d45', '#8a4b3c', '#5b6b3a', '#3e7c7b',
+  '#6b4e71', '#9a6a3a', '#38506b', '#7a3e4d', '#5a7a63', '#5d6670',
 ];
 
 export const clamp = (v: number, min: number, max: number) => Math.min(max, Math.max(min, v));

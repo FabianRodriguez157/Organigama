@@ -33,45 +33,45 @@ function fakePerson() {
 type Spec = { name: string; color: string; description?: string; head: string; roles: string[]; children?: Spec[] };
 
 const org: Spec = {
-  name: 'Gerencia General', color: '#0f172a', description: 'Dirección estratégica de la empresa', head: 'Gerente General', roles: ['Asistente de Gerencia'],
+  name: 'Gerencia General', color: '#1d2621', description: 'Dirección estratégica de la empresa', head: 'Gerente General', roles: ['Asistente de Gerencia'],
   children: [
     {
-      name: 'Administración y Finanzas', color: '#2563eb', head: 'Gerente de Administración y Finanzas', roles: ['Asistente administrativo'],
+      name: 'Administración y Finanzas', color: '#4f6d8a', head: 'Gerente de Administración y Finanzas', roles: ['Asistente administrativo'],
       children: [
-        { name: 'Contabilidad', color: '#3b82f6', head: 'Contador General', roles: ['Analista contable', 'Analista contable', 'Asistente contable', 'Asistente contable', 'Practicante'] },
-        { name: 'Tesorería', color: '#60a5fa', head: 'Jefe de Tesorería', roles: ['Analista de tesorería', 'Asistente de cobranzas'] },
-        { name: 'Logística', color: '#1d4ed8', head: 'Jefe de Logística', roles: ['Comprador', 'Comprador', 'Almacenero', 'Almacenero', 'Asistente de logística'] },
+        { name: 'Contabilidad', color: '#6a86a1', head: 'Contador General', roles: ['Analista contable', 'Analista contable', 'Asistente contable', 'Asistente contable', 'Practicante'] },
+        { name: 'Tesorería', color: '#8aa0b5', head: 'Jefe de Tesorería', roles: ['Analista de tesorería', 'Asistente de cobranzas'] },
+        { name: 'Logística', color: '#38506b', head: 'Jefe de Logística', roles: ['Comprador', 'Comprador', 'Almacenero', 'Almacenero', 'Asistente de logística'] },
       ],
     },
     {
-      name: 'Operaciones', color: '#ea580c', head: 'Gerente de Operaciones', roles: [],
+      name: 'Operaciones', color: '#9a6a3a', head: 'Gerente de Operaciones', roles: [],
       children: [
-        { name: 'Producción', color: '#f97316', head: 'Jefe de Producción', roles: ['Supervisor de planta', 'Supervisor de planta', 'Operario', 'Operario', 'Operario', 'Operario', 'Operario', 'Operario'] },
-        { name: 'Mantenimiento', color: '#c2410c', head: 'Jefe de Mantenimiento', roles: ['Técnico mecánico', 'Técnico electricista', 'Técnico electricista'] },
-        { name: 'Calidad', color: '#d97706', head: 'Jefe de Calidad', roles: ['Analista de calidad', 'Inspector de calidad'] },
-        { name: 'Seguridad y Salud', color: '#b45309', head: 'Jefe de SSOMA', roles: ['Supervisor de seguridad'] },
+        { name: 'Producción', color: '#a07d45', head: 'Jefe de Producción', roles: ['Supervisor de planta', 'Supervisor de planta', 'Operario', 'Operario', 'Operario', 'Operario', 'Operario', 'Operario'] },
+        { name: 'Mantenimiento', color: '#7b5a33', head: 'Jefe de Mantenimiento', roles: ['Técnico mecánico', 'Técnico electricista', 'Técnico electricista'] },
+        { name: 'Calidad', color: '#b4935e', head: 'Jefe de Calidad', roles: ['Analista de calidad', 'Inspector de calidad'] },
+        { name: 'Seguridad y Salud', color: '#86683a', head: 'Jefe de SSOMA', roles: ['Supervisor de seguridad'] },
       ],
     },
     {
-      name: 'Comercial', color: '#db2777', head: 'Gerente Comercial', roles: [],
+      name: 'Comercial', color: '#8f5361', head: 'Gerente Comercial', roles: [],
       children: [
-        { name: 'Ventas', color: '#ec4899', head: 'Jefe de Ventas', roles: ['Ejecutivo de ventas', 'Ejecutivo de ventas', 'Ejecutivo de ventas', 'Ejecutivo de ventas', 'Asistente comercial'] },
-        { name: 'Marketing', color: '#be185d', head: 'Jefe de Marketing', roles: ['Diseñador gráfico', 'Community manager'] },
-        { name: 'Atención al Cliente', color: '#f472b6', head: 'Coordinador de Atención', roles: ['Asesor de servicio', 'Asesor de servicio', 'Asesor de servicio'] },
+        { name: 'Ventas', color: '#a56b78', head: 'Jefe de Ventas', roles: ['Ejecutivo de ventas', 'Ejecutivo de ventas', 'Ejecutivo de ventas', 'Ejecutivo de ventas', 'Asistente comercial'] },
+        { name: 'Marketing', color: '#7a3e4d', head: 'Jefe de Marketing', roles: ['Diseñador gráfico', 'Community manager'] },
+        { name: 'Atención al Cliente', color: '#b9878f', head: 'Coordinador de Atención', roles: ['Asesor de servicio', 'Asesor de servicio', 'Asesor de servicio'] },
       ],
     },
     {
-      name: 'Recursos Humanos', color: '#16a34a', head: 'Jefe de Recursos Humanos', roles: ['Analista de selección', 'Analista de planillas', 'Asistenta social'],
+      name: 'Recursos Humanos', color: '#2f5d46', head: 'Jefe de Recursos Humanos', roles: ['Analista de selección', 'Analista de planillas', 'Asistenta social'],
     },
     {
-      name: 'Tecnología de la Información', color: '#7c3aed', head: 'Jefe de TI', roles: [],
+      name: 'Tecnología de la Información', color: '#6b4e71', head: 'Jefe de TI', roles: [],
       children: [
-        { name: 'Soporte Técnico', color: '#8b5cf6', head: 'Coordinador de Soporte', roles: ['Técnico de soporte', 'Técnico de soporte'] },
-        { name: 'Desarrollo', color: '#6d28d9', head: 'Líder de Desarrollo', roles: ['Desarrollador', 'Desarrollador', 'Analista funcional'] },
-        { name: 'Infraestructura', color: '#a78bfa', head: 'Administrador de Redes', roles: ['Analista de infraestructura'] },
+        { name: 'Soporte Técnico', color: '#80667f', head: 'Coordinador de Soporte', roles: ['Técnico de soporte', 'Técnico de soporte'] },
+        { name: 'Desarrollo', color: '#5a4466', head: 'Líder de Desarrollo', roles: ['Desarrollador', 'Desarrollador', 'Analista funcional'] },
+        { name: 'Infraestructura', color: '#97808f', head: 'Administrador de Redes', roles: ['Analista de infraestructura'] },
       ],
     },
-    { name: 'Legal', color: '#0891b2', head: 'Jefe Legal', roles: ['Abogado', 'Asistente legal'] },
+    { name: 'Legal', color: '#3e7c7b', head: 'Jefe Legal', roles: ['Abogado', 'Asistente legal'] },
   ],
 };
 

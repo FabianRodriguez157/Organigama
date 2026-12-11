@@ -24,6 +24,7 @@ export type Person = {
 
 export type User = { id: number; username: string; name: string; role: 'admin' | 'viewer' };
 
-export type OrgData = { areas: Area[]; people: Person[]; settings: { company_name: string } };
+export type OrgData = { areas: Area[]; people: Person[]; settings: Settings };
+export type Settings = { company_name: string; logo_url: string | null };
 
 export type Rect = { x: number; y: number; w: number; h: number };

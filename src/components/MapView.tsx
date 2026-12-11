@@ -9,6 +9,7 @@ import SearchBox from './SearchBox';
 import AreaDetail from './AreaDetail';
 import PersonCard from './PersonCard';
 import ThemeToggle from './ThemeToggle';
+import BrandLogo from './BrandLogo';
 
 type Cam = { x: number; y: number; k: number };
 const MIN_K = 0.18;
@@ -273,9 +274,7 @@ export default function MapView({
     <div className="map-screen">
       <header className="topbar">
         <div className="brand">
-          <span className="brand-logo">
-            <Network size={20} />
-          </span>
+          <BrandLogo url={data.settings.logo_url} />
           <span className="brand-text">
             <strong>{data.settings.company_name}</strong>
             <small>Organigrama · {data.people.length} personas · {data.areas.length} áreas</small>

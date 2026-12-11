@@ -13,8 +13,10 @@ import { useUi } from '../components/ui';
 import { AreaForm, PersonForm } from './forms';
 import UsersAdmin from './UsersAdmin';
 import ThemeToggle from '../components/ThemeToggle';
+import BrandLogo from '../components/BrandLogo';
 import { useTheme, type ThemePref } from '../theme';
 import ImportExport from './ImportExport';
+import LogoUploader from './LogoUploader';
 
 type Editor =
   | { kind: 'choose'; areaId?: number }
@@ -139,9 +141,7 @@ export default function AdminPanel({
     <div className="admin">
       <header className="topbar">
         <div className="brand">
-          <span className="brand-logo">
-            <Network size={20} />
-          </span>
+          <BrandLogo url={data.settings.logo_url} />
           <span className="brand-text">
             <strong>{data.settings.company_name}</strong>
             <small>Panel de administración</small>
@@ -345,7 +345,8 @@ function SettingsAdmin({ data, reload }: { data: OrgData; reload: () => Promise<
             <span>Nombre que se muestra en el organigrama</span>
             <input value={company} onChange={(e) => setCompany(e.target.value)} required />
           </label>
-          <button className="btn primary">Guardar</button>
+          <button className="btn primary">Guardar nombre</button>
+          <LogoUploader logo={data.settings.logo_url} reload={reload} />
         </form>
         <form className="panel-card" onSubmit={savePw}>
           <h2>

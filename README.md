@@ -10,6 +10,7 @@ Organigrama de la empresa en forma de mapa: con zoom, búsqueda, login y base de
 - **Excel**: importa muchas personas de una vez desde una plantilla, con vista previa antes de guardar. También exporta el organigrama actual.
 - **Fondo**: puntitos animados. La cámara se desplaza un poco al mover el mouse.
 - **Modo claro / oscuro**: en **Administrar → Ajustes → Apariencia** (Claro, Oscuro o Sistema), o con el botón de luna/sol de la barra superior, disponible para todos los usuarios. Cada navegador recuerda su elección.
+- **Logo de la empresa**: en **Administrar → Ajustes → Empresa** se sube el logo (PNG, JPG, WebP o SVG, hasta 2 MB). Aparece en la barra superior, en el inicio de sesión y como icono de la pestaña. Las imágenes grandes se reducen solas a 512 px.
 
 ## Tecnología
 
@@ -142,7 +143,7 @@ El volumen no se toca: los datos del organigrama se conservan. Las columnas nuev
 | Reiniciar | `docker compose restart web` |
 | Cargar la empresa de ejemplo | `docker compose exec web npx tsx server/seed-demo.ts --force` |
 
-**Respaldo** (copia consistente aunque la app esté en uso; agrégalo al script de respaldos del servidor):
+**Respaldo** (copia consistente aunque la app esté en uso; agrégalo al script de respaldos del servidor). El logo es un archivo aparte, `/app/data/logo.*`; si se pierde, basta con volver a subirlo:
 
 ```bash
 FECHA=$(date +%F)

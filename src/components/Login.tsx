@@ -1,10 +1,11 @@
 import { useState, type FormEvent } from 'react';
 import { motion } from 'framer-motion';
-import { Eye, EyeOff, Loader2, LogIn, Network } from 'lucide-react';
+import { Eye, EyeOff, Loader2, LogIn } from 'lucide-react';
+import BrandLogo from './BrandLogo';
 import { api } from '../api';
 import type { User } from '../types';
 
-export default function Login({ company, onLogin }: { company: string; onLogin: (u: User) => void }) {
+export default function Login({ company, logo, onLogin }: { company: string; logo: string | null; onLogin: (u: User) => void }) {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [show, setShow] = useState(false);
@@ -41,9 +42,7 @@ export default function Login({ company, onLogin }: { company: string; onLogin: 
         }}
         transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
       >
-        <div className="login-logo">
-          <Network size={28} />
-        </div>
+        <BrandLogo url={logo} size={28} className="login-logo" />
         <h1>Organigrama</h1>
         <p className="login-sub">{company || 'Bienvenido'}</p>
 

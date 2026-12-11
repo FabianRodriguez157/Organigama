@@ -1,7 +1,7 @@
 import express, { type NextFunction, type Request, type Response } from 'express';
 import fs from 'node:fs';
 import path from 'node:path';
-import { db, ensureAdmin, getSettings, rootDir, tx } from './db.ts';
+import { dataDir, db, ensureAdmin, getSettings, LOGO_EXTS, logoPath, rootDir, tx } from './db.ts';
 import { hashPassword, newToken, sha256, verifyPassword } from './auth.ts';
 import { runImport } from './import.ts';
 
@@ -32,7 +32,10 @@ if (process.env.TRUST_PROXY) {
 }
 const smallJson = express.json({ limit: '1mb' });
 const bigJson = express.json({ limit: '20mb' });
-app.use((req, res, next) => (req.path === '/api/import' ? bigJson : smallJson)(req, res, next));
+const logoJson = express.json({ limit: '4mb' });
+app.use((req, res, next) =>
+  (req.path === '/api/import' ? bigJson : req.path === '/api/settings/logo' ? logoJson : smallJson)(req, res, next),
+);
 
 /* ---------------------------------------------------------------- helpers */
 
@@ -106,7 +109,17 @@ function wouldCycle(table: 'areas' | 'people', column: 'parent_id' | 'reports_to
 const failures = new Map<string, { n: number; until: number }>();
 
 app.get('/api/public/settings', (_req, res) => {
-  res.json({ company_name: getSettings().company_name });
+  res.json(getSettings());
+});
+
+app.get('/api/public/logo', (_req, res) => {
+  const file = logoPath();
+  if (!file) throw new HttpError(404, 'No hay logo');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  // Un SVG podría traer scripts: se sirve aislado, sin poder ejecutar nada
+  res.setHeader('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; img-src data:; sandbox");
+  res.setHeader('Cache-Control', 'no-cache');
+  res.sendFile(file);
 });
 
 app.post('/api/auth/login', (req, res) => {
@@ -266,6 +279,41 @@ app.put('/api/settings', requireAdmin, (req, res) => {
   const company = text(req.body?.company_name, 120);
   if (!company) throw new HttpError(400, 'El nombre de la empresa es obligatorio');
   db.prepare("UPDATE settings SET value = ? WHERE key = 'company_name'").run(company);
+  res.json(getSettings());
+});
+
+const LOGO_MAX_BYTES = 2 * 1024 * 1024;
+
+/** Reconoce el tipo de imagen por su contenido (no por lo que diga el navegador). */
+function detectImage(buf: Buffer): (typeof LOGO_EXTS)[number] | null {
+  if (buf.length > 8 && buf.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return 'png';
+  if (buf.length > 3 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return 'jpg';
+  if (buf.length > 12 && buf.toString('ascii', 0, 4) === 'RIFF' && buf.toString('ascii', 8, 12) === 'WEBP') return 'webp';
+  const head = buf.subarray(0, 1024).toString('utf8').replace(/^\uFEFF/, '').trimStart();
+  if (/^(<\?xml[^>]*>\s*)?(<!--[\s\S]*?-->\s*)*(<!DOCTYPE svg[^>]*>\s*)?<svg[\s>]/i.test(head)) return 'svg';
+  return null;
+}
+
+function removeLogo() {
+  for (const ext of LOGO_EXTS) fs.rmSync(path.join(dataDir, `logo.${ext}`), { force: true });
+}
+
+app.put('/api/settings/logo', requireAdmin, (req, res) => {
+  const raw = typeof req.body?.data === 'string' ? req.body.data : '';
+  const m = /^data:[\w.+/-]+;base64,([A-Za-z0-9+/=\s]+)$/.exec(raw);
+  if (!m) throw new HttpError(400, 'Imagen no válida');
+  const buf = Buffer.from(m[1], 'base64');
+  if (!buf.length) throw new HttpError(400, 'La imagen está vacía');
+  if (buf.length > LOGO_MAX_BYTES) throw new HttpError(400, 'El logo no puede pesar más de 2 MB');
+  const ext = detectImage(buf);
+  if (!ext) throw new HttpError(400, 'Formato no soportado. Usa PNG, JPG, WebP o SVG');
+  removeLogo();
+  fs.writeFileSync(path.join(dataDir, `logo.${ext}`), buf);
+  res.json(getSettings());
+});
+
+app.delete('/api/settings/logo', requireAdmin, (_req, res) => {
+  removeLogo();
   res.json(getSettings());
 });
 

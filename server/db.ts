@@ -60,9 +60,25 @@ for (const table of ['areas', 'people']) {
   if (!cols.some((c) => c.name === 'is_demo')) db.exec(`ALTER TABLE ${table} ADD COLUMN is_demo INTEGER NOT NULL DEFAULT 0`);
 }
 
+/** Logo de la empresa: un solo archivo  <DATA_DIR>/logo.<ext>  */
+export const LOGO_EXTS = ['png', 'jpg', 'webp', 'svg'] as const;
+export function logoPath(): string | null {
+  for (const ext of LOGO_EXTS) {
+    const p = path.join(dataDir, `logo.${ext}`);
+    if (fs.existsSync(p)) return p;
+  }
+  return null;
+}
+
 export function getSettings() {
   const rows = db.prepare('SELECT key, value FROM settings').all() as { key: string; value: string }[];
-  return Object.fromEntries(rows.map((r) => [r.key, r.value])) as { company_name: string };
+  const map = Object.fromEntries(rows.map((r) => [r.key, r.value]));
+  const logo = logoPath();
+  return {
+    company_name: map.company_name ?? 'Mi Empresa',
+    // ?v= cambia con cada logo nuevo, para que el navegador no muestre el anterior
+    logo_url: logo ? `/api/public/logo?v=${Math.round(fs.statSync(logo).mtimeMs)}` : null,
+  };
 }
 
 export function tx<T>(fn: () => T): T {

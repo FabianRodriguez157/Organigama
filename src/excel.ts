@@ -1,0 +1,162 @@
+import readXlsxFile from 'read-excel-file/browser';
+import writeXlsxFile from 'write-excel-file/browser';
+import type { Area, OrgData } from './types';
+import { norm } from './utils';
+
+export type RowKey = 'area' | 'parent' | 'name' | 'position' | 'is_head' | 'phone' | 'extension' | 'email' | 'reports_to' | 'color';
+export type ParsedRow = Record<RowKey, string> & { row: number };
+
+/** Columnas de la plantilla, en orden, con los nombres alternativos que se aceptan. */
+export const COLUMNS: { key: RowKey; title: string; width: number; aliases: string[] }[] = [
+  { key: 'area', title: 'Área', width: 28, aliases: ['area', 'departamento', 'unidad'] },
+  { key: 'parent', title: 'Área superior', width: 28, aliases: ['area superior', 'depende de', 'area padre', 'superior'] },
+  { key: 'name', title: 'Nombre', width: 30, aliases: ['nombre', 'nombres', 'nombre completo', 'colaborador', 'persona', 'apellidos y nombres', 'nombres y apellidos'] },
+  { key: 'position', title: 'Cargo', width: 30, aliases: ['cargo', 'puesto'] },
+  { key: 'is_head', title: 'Es jefe (Sí/No)', width: 15, aliases: ['es jefe', 'jefe', 'jefe de area', 'responsable'] },
+  { key: 'phone', title: 'Teléfono', width: 16, aliases: ['telefono', 'celular', 'telefono celular', 'movil', 'numero'] },
+  { key: 'extension', title: 'Anexo', width: 10, aliases: ['anexo', 'extension', 'ext'] },
+  { key: 'email', title: 'Correo', width: 32, aliases: ['correo', 'email', 'e mail', 'correo electronico', 'mail'] },
+  { key: 'reports_to', title: 'Reporta a (correo o nombre)', width: 32, aliases: ['reporta a', 'jefe directo', 'reporta'] },
+  { key: 'color', title: 'Color del área', width: 14, aliases: ['color', 'color del area'] },
+];
+
+const headerKey = (s: string) =>
+  norm(s).replace(/\(.*?\)/g, ' ').replace(/[^a-z0-9]+/g, ' ').trim();
+
+const HEADER_STYLE = { fontWeight: 'bold' as const, backgroundColor: '#1e3a8a', textColor: '#ffffff' };
+
+function build(sheets: { sheet: string; data: unknown[][]; widths?: number[] }[]) {
+  return writeXlsxFile(
+    sheets.map((s) => ({
+      sheet: s.sheet,
+      data: s.data as never,
+      columns: s.widths?.map((width) => ({ width })),
+      stickyRowsCount: 1,
+    })),
+  ).toBlob();
+}
+
+function download(blob: Blob, fileName: string) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = fileName;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+const header = () => COLUMNS.map((c) => ({ value: c.title, ...HEADER_STYLE }));
+
+/** Plantilla vacía con algunas filas de ejemplo y una hoja de instrucciones. */
+export async function downloadTemplate() {
+  download(await templateBlob(), 'plantilla-organigrama.xlsx');
+}
+
+export function templateBlob() {
+  const ex = (...v: string[]) => v;
+  const examples = [
+    ex('Gerencia General', '', 'Ana Torres Ríos', 'Gerente General', 'Sí', '987654321', '100', 'atorres@empresa.com', '', '#0f172a'),
+    ex('Gerencia General', '', 'Luis Paredes Vega', 'Asistente de Gerencia', '', '987654322', '101', 'lparedes@empresa.com', '', ''),
+    ex('Finanzas', 'Gerencia General', 'María Quispe Flores', 'Jefa de Finanzas', 'Sí', '987654323', '200', 'mquispe@empresa.com', 'atorres@empresa.com', '#2563eb'),
+    ex('Contabilidad', 'Finanzas', 'Jorge Huamán Silva', 'Contador General', 'Sí', '', '210', 'jhuaman@empresa.com', '', '#3b82f6'),
+    ex('Contabilidad', 'Finanzas', 'Rosa Castillo Díaz', 'Analista contable', '', '', '211', 'rcastillo@empresa.com', '', ''),
+    ex('Tesorería', 'Finanzas', '', '', '', '', '', '', '', '#60a5fa'),
+  ];
+  const instructions = [
+    ['Cómo llenar la plantilla'],
+    [''],
+    ['• Cada fila es una persona. Escribe en “Área” el área donde trabaja.'],
+    ['• “Área superior” indica de qué área depende. Déjalo vacío para el área más alta (ej. Gerencia General).'],
+    ['• Basta con poner el “Área superior” en una de las filas de esa área.'],
+    ['• Para crear un área sin personas, llena solo “Área” (y opcionalmente “Área superior” y “Color”).'],
+    ['• “Es jefe”: escribe Sí para el jefe o responsable del área.'],
+    ['• “Reporta a”: correo (recomendado) o nombre de su jefe directo. Si lo dejas vacío, queda bajo el jefe de su área.'],
+    ['• “Color del área”: código como #2563eb. Si lo dejas vacío se asigna uno automáticamente.'],
+    ['• Los nombres de las áreas deben ser únicos (no dos áreas llamadas igual).'],
+    ['• Si importas en modo “Agregar / actualizar”, las personas se reconocen por su correo (o por nombre + área).'],
+  ].map((r, i) => (i === 0 ? [{ value: r[0], fontWeight: 'bold' as const, fontSize: 14 }] : r));
+  return build([
+    { sheet: 'Organigrama', data: [header(), ...examples], widths: COLUMNS.map((c) => c.width) },
+    { sheet: 'Instrucciones', data: instructions, widths: [110] },
+  ]);
+}
+
+/** Exporta el organigrama actual en el mismo formato de la plantilla. */
+export async function exportOrg(data: OrgData) {
+  download(await exportBlob(data), `organigrama-${new Date().toISOString().slice(0, 10)}.xlsx`);
+}
+
+export function exportBlob(data: OrgData) {
+  const areaById = new Map(data.areas.map((a) => [a.id, a]));
+  const personById = new Map(data.people.map((p) => [p.id, p]));
+  const children = new Map<number | null, Area[]>();
+  for (const a of data.areas) {
+    const p = a.parent_id != null && areaById.has(a.parent_id) ? a.parent_id : null;
+    children.set(p, [...(children.get(p) ?? []), a]);
+  }
+  const ordered: Area[] = [];
+  const walk = (p: number | null) => {
+    for (const a of (children.get(p) ?? []).sort((x, y) => x.sort_order - y.sort_order || x.name.localeCompare(y.name))) {
+      ordered.push(a);
+      walk(a.id);
+    }
+  };
+  walk(null);
+
+  const rows: string[][] = [];
+  for (const a of ordered) {
+    const parent = a.parent_id != null ? (areaById.get(a.parent_id)?.name ?? '') : '';
+    const people = data.people.filter((p) => p.area_id === a.id);
+    if (!people.length) rows.push([a.name, parent, '', '', '', '', '', '', '', a.color]);
+    people.forEach((p, i) => {
+      const boss = p.reports_to != null ? personById.get(p.reports_to) : undefined;
+      rows.push([
+        a.name, parent, p.name, p.position, p.is_head ? 'Sí' : '', p.phone, p.extension, p.email,
+        boss ? boss.email || boss.name : '', i === 0 ? a.color : '',
+      ]);
+    });
+  }
+  return build([{ sheet: 'Organigrama', data: [header(), ...rows], widths: COLUMNS.map((c) => c.width) }]);
+}
+
+const cellText = (v: unknown) => {
+  if (v == null) return '';
+  if (v instanceof Date) return v.toLocaleDateString('es');
+  if (typeof v === 'boolean') return v ? 'Sí' : '';
+  if (typeof v === 'number') return String(v);
+  return String(v).trim();
+};
+
+/** Lee un .xlsx y devuelve las filas reconocidas. Lanza un error con un mensaje claro si no puede. */
+export async function parseExcel(file: Blob): Promise<{ rows: ParsedRow[]; sheet: string; missing: string[]; columns: RowKey[] }> {
+  let sheets;
+  try {
+    sheets = await readXlsxFile(file);
+  } catch {
+    throw new Error('No se pudo leer el archivo. Asegúrate de que sea un Excel (.xlsx).');
+  }
+  for (const s of sheets) {
+    const data = s.data;
+    for (let h = 0; h < Math.min(15, data.length); h++) {
+      const map = new Map<RowKey, number>();
+      data[h].forEach((cell, col) => {
+        const k = headerKey(cellText(cell));
+        if (!k) return;
+        const c = COLUMNS.find((c) => c.aliases.includes(k));
+        if (c && !map.has(c.key)) map.set(c.key, col);
+      });
+      if (!map.has('area') || map.size < 2) continue;
+      const rows: ParsedRow[] = [];
+      for (let i = h + 1; i < data.length; i++) {
+        const r = { row: i + 1 } as ParsedRow;
+        for (const c of COLUMNS) r[c.key] = map.has(c.key) ? cellText(data[i][map.get(c.key)!]) : '';
+        if (COLUMNS.some((c) => r[c.key])) rows.push(r);
+      }
+      const missing = COLUMNS.filter((c) => !map.has(c.key)).map((c) => c.title);
+      return { rows, sheet: s.sheet, missing, columns: [...map.keys()] };
+    }
+  }
+  throw new Error('No se encontró una fila de encabezados con al menos la columna “Área”. Usa la plantilla como guía.');
+}

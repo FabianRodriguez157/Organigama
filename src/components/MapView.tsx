@@ -1,0 +1,391 @@
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { AnimatePresence } from 'framer-motion';
+import { Layers, LogOut, Maximize, Minus, Network, Plus, Settings, Users } from 'lucide-react';
+import type { Area, OrgData, Person, Rect, User } from '../types';
+import { indexOrg } from '../org';
+import { layoutAreas, NH, NW } from '../layout';
+import { clamp, readableText } from '../utils';
+import SearchBox from './SearchBox';
+import AreaDetail from './AreaDetail';
+import PersonCard from './PersonCard';
+import ThemeToggle from './ThemeToggle';
+
+type Cam = { x: number; y: number; k: number };
+const MIN_K = 0.18;
+const MAX_K = 2.2;
+const FAR_K = 0.5; // por debajo de este zoom, las áreas se ven como bloques grandes con su nombre
+const TOP_GAP = 76; // espacio de la barra superior
+
+const easeInOut = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+
+export default function MapView({
+  data,
+  user,
+  onAdmin,
+  onLogout,
+}: {
+  data: OrgData;
+  user: User;
+  onAdmin: () => void;
+  onLogout: () => void;
+}) {
+  const idx = useMemo(() => indexOrg(data), [data]);
+  const layout = useMemo(() => layoutAreas(data.areas), [data.areas]);
+
+  const vpRef = useRef<HTMLDivElement>(null);
+  const worldRef = useRef<HTMLDivElement>(null);
+  const cam = useRef<Cam>({ x: 0, y: 0, k: 1 });
+  const anim = useRef(0);
+  const drag = useRef({ down: false, moved: false, sx: 0, sy: 0, cx: 0, cy: 0, id: -1 });
+  const [far, setFar] = useState(false);
+  const [zoomPct, setZoomPct] = useState(100);
+  const [grabbing, setGrabbing] = useState(false);
+
+  const [detail, setDetail] = useState<{ areaId: number; rect: Rect | null } | null>(null);
+  const [exitRect, setExitRect] = useState<Rect | null>(null);
+  const [person, setPerson] = useState<Person | null>(null);
+
+  /* ---------------------------------------------------------- cámara */
+
+  const apply = useCallback(() => {
+    const { x, y, k } = cam.current;
+    if (worldRef.current) worldRef.current.style.transform = `translate3d(${x}px, ${y}px, 0) scale(${k})`;
+    setFar(k < FAR_K);
+    setZoomPct(Math.round(k * 100));
+  }, []);
+
+  const stopAnim = () => cancelAnimationFrame(anim.current);
+
+  /** Anima la cámara interpolando el punto central y el zoom (en escala logarítmica). */
+  const animateTo = useCallback(
+    (target: Cam, ms = 650) =>
+      new Promise<void>((resolve) => {
+        stopAnim();
+        const vp = vpRef.current;
+        if (!vp) return resolve();
+        const vw = vp.clientWidth;
+        const vh = vp.clientHeight;
+        const from = { ...cam.current };
+        const c0 = { x: (vw / 2 - from.x) / from.k, y: (vh / 2 - from.y) / from.k };
+        const c1 = { x: (vw / 2 - target.x) / target.k, y: (vh / 2 - target.y) / target.k };
+        const start = performance.now();
+        const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        const step = (now: number) => {
+          const t = reduce ? 1 : Math.min(1, (now - start) / ms);
+          const e = easeInOut(t);
+          const k = Math.exp(Math.log(from.k) + (Math.log(target.k) - Math.log(from.k)) * e);
+          const cx = c0.x + (c1.x - c0.x) * e;
+          const cy = c0.y + (c1.y - c0.y) * e;
+          cam.current = { k, x: vw / 2 - cx * k, y: vh / 2 - cy * k };
+          apply();
+          if (t < 1) anim.current = requestAnimationFrame(step);
+          else resolve();
+        };
+        anim.current = requestAnimationFrame(step);
+      }),
+    [apply],
+  );
+
+  const camFor = useCallback((r: Rect, k: number): Cam => {
+    const vp = vpRef.current!;
+    const vw = vp.clientWidth;
+    const vh = vp.clientHeight;
+    return { k, x: vw / 2 - (r.x + r.w / 2) * k, y: TOP_GAP / 2 + vh / 2 - (r.y + r.h / 2) * k };
+  }, []);
+
+  const fitCam = useCallback((): Cam => {
+    const vp = vpRef.current;
+    if (!vp || !layout.width) return { x: 0, y: 0, k: 1 };
+    const k = clamp(Math.min((vp.clientWidth - 80) / layout.width, (vp.clientHeight - TOP_GAP - 80) / layout.height), MIN_K, 1);
+    return camFor({ x: 0, y: 0, w: layout.width, h: layout.height }, k);
+  }, [layout, camFor]);
+
+  const fitted = useRef(false);
+  useLayoutEffect(() => {
+    if (fitted.current || !layout.width) return;
+    fitted.current = true;
+    cam.current = fitCam();
+    apply();
+  }, [layout, fitCam, apply]);
+
+  const zoomBy = (factor: number) => {
+    const vp = vpRef.current!;
+    const c = cam.current;
+    const k = clamp(c.k * factor, MIN_K, MAX_K);
+    const mx = vp.clientWidth / 2;
+    const my = vp.clientHeight / 2;
+    animateTo({ k, x: mx - (mx - c.x) * (k / c.k), y: my - (my - c.y) * (k / c.k) }, 280);
+  };
+
+  // Zoom con la rueda del mouse, centrado en el cursor
+  useEffect(() => {
+    const vp = vpRef.current;
+    if (!vp) return;
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      stopAnim();
+      const r = vp.getBoundingClientRect();
+      const mx = e.clientX - r.left;
+      const my = e.clientY - r.top;
+      const dy = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY;
+      const c = cam.current;
+      const k = clamp(c.k * Math.exp(-dy * (e.ctrlKey ? 0.01 : 0.0015)), MIN_K, MAX_K);
+      cam.current = { k, x: mx - (mx - c.x) * (k / c.k), y: my - (my - c.y) * (k / c.k) };
+      apply();
+    };
+    vp.addEventListener('wheel', onWheel, { passive: false });
+    return () => vp.removeEventListener('wheel', onWheel);
+  }, [apply]);
+
+  // Arrastrar para moverse
+  const onPointerDown = (e: React.PointerEvent) => {
+    if (e.button !== 0) return;
+    stopAnim();
+    drag.current = { down: true, moved: false, sx: e.clientX, sy: e.clientY, cx: cam.current.x, cy: cam.current.y, id: e.pointerId };
+  };
+  const onPointerMove = (e: React.PointerEvent) => {
+    const d = drag.current;
+    if (!d.down) return;
+    const dx = e.clientX - d.sx;
+    const dy = e.clientY - d.sy;
+    if (!d.moved && Math.hypot(dx, dy) > 5) {
+      d.moved = true;
+      setGrabbing(true);
+      vpRef.current?.setPointerCapture(d.id);
+    }
+    if (d.moved) {
+      cam.current = { ...cam.current, x: d.cx + dx, y: d.cy + dy };
+      apply();
+    }
+  };
+  const onPointerUp = () => {
+    drag.current.down = false;
+    setGrabbing(false);
+    // "moved" se limpia después del click para que no abra un área al soltar
+    setTimeout(() => (drag.current.moved = false), 0);
+  };
+
+  /* ------------------------------------------------- abrir / cerrar áreas */
+
+  const cardRect = (areaId: number): Rect | null => {
+    const el = document.querySelector(`[data-area="${areaId}"]`);
+    if (!el) return null;
+    const r = el.getBoundingClientRect();
+    return { x: r.left, y: r.top, w: r.width, h: r.height };
+  };
+
+  const focusArea = useCallback(
+    (areaId: number, k = Math.max(cam.current.k, 1.05)) => {
+      const n = layout.byId.get(areaId);
+      if (!n) return Promise.resolve();
+      return animateTo(camFor({ x: n.x, y: n.y, w: NW, h: NH }, clamp(k, MIN_K, 1.25)), 600);
+    },
+    [layout, animateTo, camFor],
+  );
+
+  const openArea = useCallback(
+    async (areaId: number) => {
+      if (detail) {
+        setDetail({ areaId, rect: detail.rect });
+        focusArea(areaId);
+        return;
+      }
+      await focusArea(areaId);
+      setDetail({ areaId, rect: cardRect(areaId) });
+    },
+    [detail, focusArea],
+  );
+
+  const closeArea = useCallback(() => {
+    if (!detail) return;
+    setExitRect(cardRect(detail.areaId));
+    setDetail(null);
+  }, [detail]);
+
+  const pickPerson = useCallback(
+    async (p: Person) => {
+      if (detail?.areaId !== p.area_id) await openArea(p.area_id);
+      setTimeout(() => setPerson(p), detail ? 0 : 280);
+    },
+    [detail, openArea],
+  );
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      if (person) setPerson(null);
+      else if (detail) closeArea();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [person, detail, closeArea]);
+
+  const detailArea = detail ? idx.areaById.get(detail.areaId) : undefined;
+  const rootCount = data.areas.filter((a) => a.parent_id == null).length;
+
+  const openRef = useRef(openArea);
+  openRef.current = openArea;
+  const selectedId = detail?.areaId;
+
+  // Las tarjetas solo se vuelven a dibujar si cambian los datos (no en cada cuadro de zoom)
+  const cards = useMemo(
+    () =>
+      layout.nodes.map((n) => {
+        const a = n.area;
+        const people = idx.peopleByArea.get(a.id)?.length ?? 0;
+        const subs = idx.childAreas.get(a.id)?.length ?? 0;
+        const head = idx.headOf(a.id);
+        const selected = selectedId === a.id;
+        return (
+          <button
+            key={a.id}
+            data-area={a.id}
+            className={`area-card ${selected ? 'selected' : ''} ${n.depth === 0 && rootCount === 1 ? 'root' : ''}`}
+            style={
+              { left: n.x, top: n.y, width: NW, height: NH, '--c': a.color, '--fg': readableText(a.color) } as CSSProperties
+            }
+            onClick={() => {
+              if (!drag.current.moved) openRef.current(a.id);
+            }}
+            title={`Ver ${a.name}`}
+          >
+            <span className="area-name">{a.name}</span>
+            <span className="area-meta">
+              <span>
+                <Users size={14} /> {people}
+              </span>
+              {subs > 0 && (
+                <span>
+                  <Layers size={14} /> {subs}
+                </span>
+              )}
+              {head && <span className="area-head">{head.name}</span>}
+            </span>
+          </button>
+        );
+      }),
+    [layout, idx, selectedId, rootCount],
+  );
+
+  /* ------------------------------------------------------------- render */
+
+  return (
+    <div className="map-screen">
+      <header className="topbar">
+        <div className="brand">
+          <span className="brand-logo">
+            <Network size={20} />
+          </span>
+          <span className="brand-text">
+            <strong>{data.settings.company_name}</strong>
+            <small>Organigrama · {data.people.length} personas · {data.areas.length} áreas</small>
+          </span>
+        </div>
+        <SearchBox data={data} idx={idx} onPickArea={(a: Area) => openArea(a.id)} onPickPerson={pickPerson} />
+        <div className="top-actions">
+          {user.role === 'admin' && (
+            <button className="btn ghost" onClick={onAdmin}>
+              <Settings size={17} /> <span className="hide-sm">Administrar</span>
+            </button>
+          )}
+          <ThemeToggle />
+          <div className="user-pill" title={user.username}>
+            <span className="user-initial">{user.name[0]?.toUpperCase()}</span>
+            <span className="hide-sm">{user.name}</span>
+          </div>
+          <button className="icon-btn" onClick={onLogout} title="Cerrar sesión" aria-label="Cerrar sesión">
+            <LogOut size={18} />
+          </button>
+        </div>
+      </header>
+
+      <div
+        ref={vpRef}
+        className={`viewport ${grabbing ? 'grabbing' : ''}`}
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={onPointerUp}
+        onPointerCancel={onPointerUp}
+        onDoubleClick={(e) => {
+          if (!(e.target as HTMLElement).closest('.area-card')) zoomBy(1.6);
+        }}
+      >
+        <div className="parallax">
+          <div ref={worldRef} className={`world ${far ? 'far' : ''}`} style={{ width: layout.width, height: layout.height }}>
+            <svg className="edges" width={layout.width} height={layout.height} aria-hidden="true">
+              {layout.edges.map((d, i) => (
+                <path key={i} d={d} />
+              ))}
+            </svg>
+            {cards}
+          </div>
+        </div>
+
+        {data.areas.length === 0 && (
+          <div className="map-empty">
+            <Network size={40} />
+            <h2>El organigrama aún está vacío</h2>
+            <p>
+              {user.role === 'admin'
+                ? 'Empieza creando la primera área desde el panel de administración.'
+                : 'El administrador todavía no ha registrado las áreas de la empresa.'}
+            </p>
+            {user.role === 'admin' && (
+              <button className="btn primary" onClick={onAdmin}>
+                <Settings size={17} /> Ir a administración
+              </button>
+            )}
+          </div>
+        )}
+      </div>
+
+      {data.areas.length > 0 && (
+        <>
+          <div className="zoom-ctl" role="group" aria-label="Zoom">
+            <button className="icon-btn" onClick={() => zoomBy(1.35)} aria-label="Acercar">
+              <Plus size={18} />
+            </button>
+            <span className="zoom-val">{zoomPct}%</span>
+            <button className="icon-btn" onClick={() => zoomBy(1 / 1.35)} aria-label="Alejar">
+              <Minus size={18} />
+            </button>
+            <button className="icon-btn" onClick={() => animateTo(fitCam(), 600)} aria-label="Ver todo" title="Ver todo">
+              <Maximize size={17} />
+            </button>
+          </div>
+          <div className="map-hint">Arrastra para moverte · Rueda para acercar · Clic en un área para abrirla</div>
+        </>
+      )}
+
+      <AnimatePresence custom={exitRect}>
+        {detail && detailArea && (
+          <AreaDetail
+            key="detail"
+            area={detailArea}
+            idx={idx}
+            rect={detail.rect}
+            highlightId={person?.id}
+            onClose={closeArea}
+            onSelectArea={openArea}
+            onSelectPerson={setPerson}
+          />
+        )}
+      </AnimatePresence>
+
+      <AnimatePresence>
+        {person && (
+          <PersonCard
+            key="person"
+            person={person}
+            idx={idx}
+            onClose={() => setPerson(null)}
+            onSelectPerson={(p) => {
+              if (p.area_id !== person.area_id) openArea(p.area_id);
+              setPerson(p);
+            }}
+          />
+        )}
+      </AnimatePresence>
+    </div>
+  );
+}

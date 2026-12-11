@@ -1,0 +1,11 @@
+node_modules
+dist
+# Base de datos y contraseña inicial del admin: nunca subir al repositorio
+data
+*.db
+*.db-shm
+*.db-wal
+.env
+.env.*
+*.log
+.claude/settings.local.json

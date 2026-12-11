@@ -1,0 +1,93 @@
+import type { Area, OrgData, Person } from './types';
+
+/** Índices para consultar rápido el organigrama. */
+export function indexOrg(data: OrgData) {
+  const areaById = new Map(data.areas.map((a) => [a.id, a]));
+  const personById = new Map(data.people.map((p) => [p.id, p]));
+  const peopleByArea = new Map<number, Person[]>();
+  const childAreas = new Map<number, Area[]>();
+  for (const p of data.people) {
+    if (!peopleByArea.has(p.area_id)) peopleByArea.set(p.area_id, []);
+    peopleByArea.get(p.area_id)!.push(p);
+  }
+  for (const a of data.areas) {
+    if (a.parent_id == null) continue;
+    if (!childAreas.has(a.parent_id)) childAreas.set(a.parent_id, []);
+    childAreas.get(a.parent_id)!.push(a);
+  }
+
+  const totals = new Map<number, number>();
+  const total = (id: number, guard = new Set<number>()): number => {
+    if (totals.has(id)) return totals.get(id)!;
+    if (guard.has(id)) return 0;
+    guard.add(id);
+    const t = (peopleByArea.get(id)?.length ?? 0) +
+      (childAreas.get(id) ?? []).reduce((s, c) => s + total(c.id, guard), 0);
+    totals.set(id, t);
+    return t;
+  };
+
+  const ancestors = (id: number) => {
+    const out: Area[] = [];
+    const seen = new Set<number>();
+    let cur = areaById.get(id)?.parent_id ?? null;
+    while (cur != null && !seen.has(cur)) {
+      seen.add(cur);
+      const a = areaById.get(cur);
+      if (!a) break;
+      out.unshift(a);
+      cur = a.parent_id;
+    }
+    return out;
+  };
+
+  const headOf = (areaId: number) => peopleByArea.get(areaId)?.find((p) => p.is_head);
+
+  /** Jefe directo: el indicado en "reporta a" o, si no hay, el jefe de su área. */
+  const managerOf = (p: Person): Person | undefined => {
+    if (p.reports_to != null) return personById.get(p.reports_to);
+    // Un jefe sin "reporta a" depende del jefe del área superior
+    let areaId: number | null = p.is_head ? (areaById.get(p.area_id)?.parent_id ?? null) : p.area_id;
+    const seen = new Set<number>();
+    while (areaId != null && !seen.has(areaId)) {
+      seen.add(areaId);
+      const head = headOf(areaId);
+      if (head && head.id !== p.id) return head;
+      areaId = areaById.get(areaId)?.parent_id ?? null;
+    }
+    return undefined;
+  };
+  const teamOf = (p: Person) => data.people.filter((x) => x.id !== p.id && managerOf(x)?.id === p.id);
+
+  return { areaById, personById, peopleByArea, childAreas, total, ancestors, headOf, managerOf, teamOf };
+}
+
+export type OrgIndex = ReturnType<typeof indexOrg>;
+
+export type PNode = { p: Person; children: PNode[] };
+
+/**
+ * Árbol de personas dentro de un área. Quien no reporta a nadie del área
+ * se ubica debajo del jefe del área (si lo hay).
+ */
+export function peopleTree(list: Person[]): PNode[] {
+  const ids = new Set(list.map((p) => p.id));
+  const nodes = new Map(list.map((p) => [p.id, { p, children: [] as PNode[] }]));
+  let roots: PNode[] = [];
+  for (const p of list) {
+    const node = nodes.get(p.id)!;
+    if (p.reports_to != null && p.reports_to !== p.id && ids.has(p.reports_to)) nodes.get(p.reports_to)!.children.push(node);
+    else roots.push(node);
+  }
+  const heads = roots.filter((r) => r.p.is_head);
+  if (heads.length) {
+    heads[0].children.push(...roots.filter((r) => !r.p.is_head));
+    roots = heads;
+  }
+  const sort = (arr: PNode[]) => {
+    arr.sort((a, b) => b.p.is_head - a.p.is_head || a.p.sort_order - b.p.sort_order || a.p.name.localeCompare(b.p.name));
+    arr.forEach((n) => sort(n.children));
+  };
+  sort(roots);
+  return roots;
+}

@@ -77,6 +77,7 @@ Variables opcionales:
 - `API_PORT`: puerto, por defecto `3001`
 - `DATA_DIR`: carpeta de la base de datos, por defecto `./data`
 - `ADMIN_PASSWORD`: contraseña del admin inicial (solo se usa en el primer arranque)
+- `SESSION_COOKIE_SECURE`: `true` para que la cookie de sesión solo viaje por HTTPS (recomendado detrás de Cloudflare)
 - `TRUST_PROXY`: ponlo en `1` si la app está detrás de un proxy inverso (Nginx, IIS, Caddy), para que detecte bien la IP del cliente y el HTTPS
 
 Si no defines `ADMIN_PASSWORD`, la contraseña inicial se genera sola y se guarda en `data/admin-inicial.txt` del servidor. Cámbiala al entrar por primera vez.
@@ -95,18 +96,70 @@ API_PORT=3001 ADMIN_PASSWORD='una-contraseña-segura' npm start
 
 Para dejarlo corriendo como servicio en Linux puedes usar `pm2` (`pm2 start npm --name organigrama -- start`) o una unidad de systemd. Para actualizar: `git pull`, `npm ci`, `npm run build` y reiniciar el servicio. La carpeta `data/` no está en el repositorio, así que las actualizaciones no tocan la base de datos.
 
-### Con Docker
+### En el servidor de la empresa (Docker Compose + Cloudflare Tunnel)
+
+El proyecto sigue las reglas de la guía del servidor: carpeta propia, prefijo `organigrama_`, secretos en `.env`, `restart: unless-stopped`, volumen con nombre y sin puertos publicados. La base de datos es SQLite dentro del volumen `organigrama_data`, así que **no necesita un contenedor de PostgreSQL**.
+
+| Contenedor | Qué hace | Puerto | Datos |
+|---|---|---|---|
+| `organigrama_web` | App completa (web + API), Node 24 | `3001` interno, no se publica | Volumen `organigrama_data` (base de datos) |
+
+**Instalación (la primera vez):**
 
 ```bash
-docker build -t organigrama .
-docker run -d --name organigrama -p 3001:3001 \
-  -v organigrama-data:/app/data \
-  -e ADMIN_PASSWORD='una-contraseña-segura' \
-  --restart unless-stopped organigrama
+cd ~
+git clone <URL-del-repositorio> organigrama
+cd organigrama
+cp .env.example .env
+nano .env               # poner ADMIN_PASSWORD (openssl rand -base64 18)
+chmod 600 .env
+docker network create tunel 2>/dev/null || true   # si aún no existe
+docker compose up -d --build
+docker compose ps       # debe salir "healthy"
 ```
 
-La base de datos queda en el volumen `organigrama-data`.
+**Cloudflare:** Zero Trust → Networks → Tunnels → (el túnel) → Public Hostname → Add:
+- **Subdomain:** `organigrama` · **Domain:** el de la empresa
+- **Service:** `HTTP` · **URL:** `organigrama_web:3001`
 
-**Respaldo:** basta con copiar la carpeta `data/`.
+Esto requiere que `condes_cloudflared` esté conectado a la red `tunel` (opción A de la guía). Si el túnel está instalado directo en Ubuntu (opción B), en `docker-compose.yml` quita `tunel` de `networks`, activa el bloque `ports` (`127.0.0.1:${APP_PORT}:3001`) y en Cloudflare usa `localhost:<APP_PORT>`.
+
+Entra con el usuario `admin` y la contraseña del `.env`, y cámbiala en Ajustes. `ADMIN_PASSWORD` solo se usa la primera vez, con la base de datos vacía.
+
+**Actualizar:**
+
+```bash
+cd ~/organigrama && git pull && docker compose up -d --build
+```
+
+El volumen no se toca: los datos del organigrama se conservan. Las columnas nuevas las agrega la app al arrancar.
+
+**Comandos útiles:**
+
+| Para… | Comando |
+|---|---|
+| Ver logs | `docker compose logs -f --tail=100 web` |
+| Reiniciar | `docker compose restart web` |
+| Cargar la empresa de ejemplo | `docker compose exec web npx tsx server/seed-demo.ts --force` |
+
+**Respaldo** (copia consistente aunque la app esté en uso; agrégalo al script de respaldos del servidor):
+
+```bash
+FECHA=$(date +%F)
+cd ~/organigrama
+docker compose exec -T web npx tsx server/backup.ts /app/data/respaldos/organigrama_$FECHA.db
+docker cp organigrama_web:/app/data/respaldos/organigrama_$FECHA.db ~/respaldos/
+docker compose exec -T web rm /app/data/respaldos/organigrama_$FECHA.db
+```
+
+Para restaurar: `docker compose stop web`, copia el respaldo como `/app/data/organigrama.db` dentro del volumen (por ejemplo con `docker run --rm -v organigrama_data:/datos -v ~/respaldos:/r alpine cp /r/<archivo>.db /datos/organigrama.db`, borrando antes `organigrama.db-wal` y `organigrama.db-shm`) y `docker compose start web`.
+
+**Fila para el registro de servicios del servidor:**
+
+| Sistema | Carpeta | Contenedores | Puerto host | Subdominio | Volúmenes a respaldar | Responsable |
+|---|---|---|---|---|---|---|
+| Organigrama | `~/organigrama` | `organigrama_web` | ninguno (opción A) | `organigrama.<dominio>` | `organigrama_data` | Área de TI |
+
+**Respaldo sin Docker:** `npm run backup` crea una copia en `data/respaldos/`.
 
 > Si se publica fuera de la red interna, ponlo detrás de HTTPS (por ejemplo IIS, Nginx o Caddy como proxy inverso).

@@ -1,0 +1,47 @@
+# Organigrama interactivo — sigue las reglas del servidor:
+# carpeta propia (~/organigrama), prefijo "organigrama_", secretos en .env,
+# restart unless-stopped, volumen con nombre y acceso por Cloudflare Tunnel.
+#
+# La base de datos es SQLite (archivo dentro del volumen organigrama_data):
+# no necesita un contenedor de base de datos aparte.
+
+name: organigrama
+
+services:
+  web:
+    build: .
+    image: organigrama:latest
+    container_name: organigrama_web
+    restart: unless-stopped
+    environment:
+      API_PORT: 3001
+      DATA_DIR: /app/data
+      TZ: ${TZ:-America/Lima}
+      TRUST_PROXY: ${TRUST_PROXY:-1}
+      SESSION_COOKIE_SECURE: ${SESSION_COOKIE_SECURE:-true}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+    volumes:
+      - organigrama_data:/app/data
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:3001/api/public/settings').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+    # Opción A (túnel en Docker, recomendada): sin puertos publicados;
+    # cloudflared llega por la red "tunel" a  organigrama_web:3001
+    networks:
+      - default
+      - tunel
+    # Opción B (túnel instalado en Ubuntu): quita "tunel" de networks y
+    # publica el puerto SOLO en localhost; en Cloudflare usa localhost:${APP_PORT}
+    # ports:
+    #   - "127.0.0.1:${APP_PORT:-3001}:3001"
+
+volumes:
+  organigrama_data:
+    name: organigrama_data
+
+networks:
+  tunel:
+    external: true

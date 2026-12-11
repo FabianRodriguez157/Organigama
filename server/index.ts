@@ -8,6 +8,8 @@ import { runImport } from './import.ts';
 const PORT = Number(process.env.API_PORT ?? 3001);
 const SESSION_HOURS = 12;
 const COOKIE = 'org_session';
+// SESSION_COOKIE_SECURE=true fuerza la cookie Secure (siempre que se entre por HTTPS, p. ej. Cloudflare).
+const FORCE_SECURE = /^(1|true|yes)$/i.test(process.env.SESSION_COOKIE_SECURE ?? '');
 
 type SessionUser = { id: number; username: string; name: string; role: 'admin' | 'viewer' };
 type AuthedRequest = Request<any> & { user: SessionUser };
@@ -131,7 +133,7 @@ app.post('/api/auth/login', (req, res) => {
   db.prepare('INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, ?)').run(
     sha256(token), row.id, Date.now() + SESSION_HOURS * 3_600_000,
   );
-  const secure = req.secure ? '; Secure' : '';
+  const secure = FORCE_SECURE || req.secure ? '; Secure' : '';
   res.setHeader('Set-Cookie', `${COOKIE}=${token}; HttpOnly; Path=/; SameSite=Strict; Max-Age=${SESSION_HOURS * 3600}${secure}`);
   const { password_hash: _ignored, ...user } = row;
   res.json({ user });
@@ -140,7 +142,7 @@ app.post('/api/auth/login', (req, res) => {
 app.post('/api/auth/logout', (req, res) => {
   const token = parseCookies(req.headers.cookie)[COOKIE];
   if (token) db.prepare('DELETE FROM sessions WHERE token_hash = ?').run(sha256(token));
-  res.setHeader('Set-Cookie', `${COOKIE}=; HttpOnly; Path=/; SameSite=Strict; Max-Age=0`);
+  res.setHeader('Set-Cookie', `${COOKIE}=; HttpOnly; Path=/; SameSite=Strict; Max-Age=0${FORCE_SECURE || req.secure ? '; Secure' : ''}`);
   res.json({ ok: true });
 });
 

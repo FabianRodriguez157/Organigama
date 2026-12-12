@@ -1,10 +1,10 @@
-import { useMemo, useState, type FormEvent } from 'react';
+import { useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   Building2, ChevronDown, FileSpreadsheet, ChevronRight, FolderPlus, FolderTree, KeyRound, Layers, LogOut, Map as MapIcon,
-  Eraser, Laptop, Loader2, Moon, Trash2, Network, Palette, Plus, Search, Settings2, Sun, UserPlus, UserRound, Users,
+  Eraser, Eye, EyeOff, FlaskConical, Laptop, Loader2, Moon, Trash2, Network, Palette, Plus, RotateCcw, Search, Settings2, Sun, UserPlus, UserRound, Users,
 } from 'lucide-react';
-import { headLabel, type Area, type OrgData, type Person, type User } from '../types';
+import { headLabel, type Area, type DemoStatus, type OrgData, type Person, type User } from '../types';
 import { api } from '../api';
 import { indexOrg } from '../org';
 import { norm } from '../utils';
@@ -366,6 +366,7 @@ function SettingsAdmin({ data, reload }: { data: OrgData; reload: () => Promise<
           </label>
           <button className="btn primary">Cambiar contraseña</button>
         </form>
+        <DemoData data={data} reload={reload} />
         <DataCleanup data={data} reload={reload} />
       </div>
     </div>
@@ -408,45 +409,125 @@ function Appearance() {
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
-function DataCleanup({ data, reload }: { data: OrgData; reload: () => Promise<void> }) {
+function DemoData({ data, reload }: { data: OrgData; reload: () => Promise<void> }) {
   const { toast, confirm } = useUi();
-  const [busy, setBusy] = useState<'' | 'demo' | 'all'>('');
-  const demoAreas = data.areas.filter((a) => a.is_demo).length;
-  const demoPeople = data.people.filter((p) => p.is_demo).length;
-  const hasDemo = demoAreas + demoPeople > 0;
+  const [busy, setBusy] = useState<'' | 'toggle' | 'load' | 'delete'>('');
+  const demo = data.demo ?? { areas: 0, people: 0, hidden: false };
+  const loaded = demo.areas + demo.people > 0;
+  const size = `${plural(demo.areas, 'área', 'áreas')} y ${plural(demo.people, 'persona', 'personas')}`;
 
-  const run = async (scope: 'demo' | 'all') => {
-    const ok = await confirm(
-      scope === 'demo'
-        ? {
-            title: '¿Quitar los datos de ejemplo?',
-            message: `Se eliminarán ${demoAreas} áreas y ${demoPeople} personas de ejemplo. Lo que hayas agregado tú se conserva. No se puede deshacer.`,
-            confirmText: 'Quitar datos de ejemplo',
-            danger: true,
-          }
-        : {
-            title: '¿Vaciar todo el organigrama?',
-            message: `Se eliminarán las ${data.areas.length} áreas y ${data.people.length} personas, incluidas las que agregaste tú. Los usuarios y ajustes se mantienen. No se puede deshacer: te recomendamos exportar una copia en la pestaña Excel antes.`,
-            confirmText: 'Vaciar todo',
-            danger: true,
-          },
-    );
-    if (!ok) return;
-    setBusy(scope);
+  const run = async (kind: 'toggle' | 'load' | 'delete', task: () => Promise<string>) => {
+    setBusy(kind);
     try {
-      const r = await api<{ areasDeleted: number; peopleDeleted: number; areasKept: number }>('/org/clear', {
-        method: 'POST',
-        body: { scope },
-      });
-      toast(
-        `Se eliminaron ${plural(r.areasDeleted, 'área', 'áreas')} y ${plural(r.peopleDeleted, 'persona', 'personas')}` +
-          (r.areasKept ? ` (se conservaron ${plural(r.areasKept, 'área', 'áreas')} porque tienen personas tuyas)` : ''),
-      );
+      const msg = await task();
       await reload();
+      toast(msg);
     } catch (e) {
       toast((e as Error).message, 'error');
     } finally {
       setBusy('');
+    }
+  };
+
+  const toggle = () =>
+    run('toggle', async () => {
+      await api('/demo', { method: 'POST', body: { action: demo.hidden ? 'show' : 'hide' } });
+      return demo.hidden ? 'Los datos de ejemplo se ven de nuevo' : 'Datos de ejemplo ocultos';
+    });
+
+  const load = async () => {
+    if (loaded) {
+      const ok = await confirm({
+        title: '¿Restaurar los datos de ejemplo?',
+        message: 'La empresa de ejemplo vuelve a su estado original y se pierden los cambios que le hayas hecho. Tus áreas y personas no se tocan.',
+        confirmText: 'Restaurar ejemplo',
+      });
+      if (!ok) return;
+    }
+    run('load', async () => {
+      const r = await api<DemoStatus>('/demo', { method: 'POST', body: { action: 'load' } });
+      return `Ejemplo cargado: ${r.areas} áreas y ${r.people} personas`;
+    });
+  };
+
+  const remove = async () => {
+    const ok = await confirm({
+      title: '¿Borrar los datos de ejemplo?',
+      message: `Se borrarán ${size} de ejemplo. Lo que hayas agregado tú se conserva. Si solo quieres que no se vean, usa «Ocultar».`,
+      confirmText: 'Borrar ejemplo',
+      danger: true,
+    });
+    if (!ok) return;
+    run('delete', async () => {
+      const r = await api<{ areasDeleted: number; peopleDeleted: number; areasKept: number }>('/org/clear', { method: 'POST', body: { scope: 'demo' } });
+      return (
+        `Se borraron ${plural(r.areasDeleted, 'área', 'áreas')} y ${plural(r.peopleDeleted, 'persona', 'personas')} de ejemplo` +
+        (r.areasKept ? ` (se conservaron ${plural(r.areasKept, 'área', 'áreas')} con datos tuyos)` : '')
+      );
+    });
+  };
+
+  const icon = (kind: typeof busy, el: ReactNode) => (busy === kind ? <Loader2 className="spin" size={20} /> : el);
+
+  return (
+    <section className="panel-card demo-card">
+      <h2>
+        <FlaskConical size={20} /> Datos de ejemplo
+        {loaded && <span className={`demo-state ${demo.hidden ? 'off' : ''}`}>{demo.hidden ? 'Ocultos' : 'Visibles'}</span>}
+      </h2>
+      <p className="muted">
+        {!loaded
+          ? 'Carga una empresa ficticia completa para ver cómo funciona el organigrama. No cambia tus datos.'
+          : demo.hidden
+            ? `Hay ${size} de ejemplo guardadas, pero nadie las ve. Puedes mostrarlas cuando quieras.`
+            : `Se ven ${size} de ejemplo. Al ocultarlas no se borran: solo dejan de verse para todos los usuarios.`}
+      </p>
+      <div className="demo-actions">
+        {loaded ? (
+          <>
+            <button className="btn primary big" onClick={toggle} disabled={busy !== ''}>
+              {icon('toggle', demo.hidden ? <Eye size={20} /> : <EyeOff size={20} />)}
+              {demo.hidden ? 'Mostrar datos de ejemplo' : 'Ocultar datos de ejemplo'}
+            </button>
+            <button className="btn soft big" onClick={load} disabled={busy !== ''}>
+              {icon('load', <RotateCcw size={20} />)} Restaurar ejemplo
+            </button>
+            <button className="btn danger-ghost big" onClick={remove} disabled={busy !== ''}>
+              {icon('delete', <Trash2 size={20} />)} Borrar ejemplo
+            </button>
+          </>
+        ) : (
+          <button className="btn primary big" onClick={load} disabled={busy !== ''}>
+            {icon('load', <Plus size={20} />)} Cargar datos de ejemplo
+          </button>
+        )}
+      </div>
+    </section>
+  );
+}
+
+function DataCleanup({ data, reload }: { data: OrgData; reload: () => Promise<void> }) {
+  const { toast, confirm } = useUi();
+  const [busy, setBusy] = useState(false);
+  const hiddenDemo = !!data.demo?.hidden && data.demo.areas + data.demo.people > 0;
+
+  const clearAll = async () => {
+    const ok = await confirm({
+      title: '¿Vaciar todo el organigrama?',
+      message: `Se eliminarán todas las áreas y personas, incluidas las que agregaste tú${hiddenDemo ? ' y los datos de ejemplo ocultos' : ''}. Los usuarios y ajustes se mantienen. No se puede deshacer: te recomendamos exportar una copia en la pestaña Excel antes.`,
+      confirmText: 'Vaciar todo',
+      danger: true,
+    });
+    if (!ok) return;
+    setBusy(true);
+    try {
+      const r = await api<{ areasDeleted: number; peopleDeleted: number }>('/org/clear', { method: 'POST', body: { scope: 'all' } });
+      await reload();
+      toast(`Se eliminaron ${plural(r.areasDeleted, 'área', 'áreas')} y ${plural(r.peopleDeleted, 'persona', 'personas')}`);
+    } catch (e) {
+      toast((e as Error).message, 'error');
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -457,24 +538,11 @@ function DataCleanup({ data, reload }: { data: OrgData; reload: () => Promise<vo
       </h2>
       <div className="cleanup-row">
         <div>
-          <strong>Quitar datos de ejemplo</strong>
-          <p className="muted">
-            {hasDemo
-              ? `Hay ${demoAreas} áreas y ${demoPeople} personas de ejemplo. Al quitarlas, el organigrama queda listo para tus datos reales.`
-              : 'No hay datos de ejemplo cargados.'}
-          </p>
-        </div>
-        <button className="btn danger-ghost" onClick={() => run('demo')} disabled={!hasDemo || busy !== ''}>
-          {busy === 'demo' ? <Loader2 className="spin" size={17} /> : <Eraser size={17} />} Quitar datos de ejemplo
-        </button>
-      </div>
-      <div className="cleanup-row">
-        <div>
           <strong>Vaciar todo</strong>
           <p className="muted">Borra todas las áreas y personas para empezar desde cero. Los usuarios no se eliminan.</p>
         </div>
-        <button className="btn danger" onClick={() => run('all')} disabled={!data.areas.length || busy !== ''}>
-          {busy === 'all' ? <Loader2 className="spin" size={17} /> : <Trash2 size={17} />} Vaciar todo
+        <button className="btn danger" onClick={clearAll} disabled={(!data.areas.length && !hiddenDemo) || busy}>
+          {busy ? <Loader2 className="spin" size={17} /> : <Trash2 size={17} />} Vaciar todo
         </button>
       </div>
     </section>

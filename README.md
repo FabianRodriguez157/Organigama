@@ -38,16 +38,16 @@ La primera vez que arranca se crea el usuario **admin**. Su contraseña se gener
 
 ### Datos de ejemplo
 
-```powershell
-npm run seed:demo -- --force
-```
+En **Administrar → Ajustes → Datos de ejemplo** se maneja una empresa ficticia, sin tocar tus datos:
 
-Este comando borra todas las áreas y personas y carga una empresa de ejemplo, marcada como «datos de ejemplo».
+- **Cargar datos de ejemplo**: agrega la empresa de ejemplo. Si ya tienes áreas, aparece al lado de ellas.
+- **Ocultar / Mostrar**: los deja de mostrar a todos los usuarios sin borrarlos, y los vuelve a mostrar cuando quieras. Un área de ejemplo donde registraste a alguien se sigue viendo.
+- **Restaurar ejemplo**: repone la empresa de ejemplo original.
+- **Borrar ejemplo**: la elimina. Las áreas de ejemplo con datos tuyos se conservan.
 
-Para limpiar el organigrama, ve a **Administrar → Ajustes → Limpiar organigrama**:
+También se puede cargar desde la consola con `npm run seed:demo` (o `npm run seed:demo -- --force` para reponerla).
 
-- **Quitar datos de ejemplo**: elimina solo lo que cargó el comando anterior. Lo que hayas agregado tú se conserva, incluidas las áreas de ejemplo donde registraste a alguien.
-- **Vaciar todo**: elimina todas las áreas y personas. Los usuarios y ajustes se mantienen.
+**Ajustes → Limpiar organigrama → Vaciar todo** elimina todas las áreas y personas, incluidas las tuyas y las de ejemplo ocultas. Los usuarios y ajustes se mantienen. Importar un Excel en modo «Reemplazar» también borra todo.
 
 ## Importar desde Excel
 

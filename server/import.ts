@@ -1,4 +1,5 @@
 import { db } from './db.ts';
+import { visibleOrg } from './demo.ts';
 
 /** Una fila del Excel ya leída por el navegador (todos los valores como texto). */
 export type ImportRow = {
@@ -96,7 +97,12 @@ export function runImport(rawRows: unknown, mode: 'merge' | 'replace', dryRun: b
 
     // ---------- áreas
     const areaIds = new Map<string, number>();
-    for (const a of db.prepare('SELECT id, name FROM areas').all() as { id: number; name: string }[]) {
+    // Si el ejemplo está oculto no se mezcla con lo importado; si se ve, lo real tiene prioridad
+    const visible = visibleOrg(
+      db.prepare('SELECT id, name, parent_id, is_demo FROM areas ORDER BY is_demo, id').all() as { id: number; name: string; parent_id: number | null; is_demo: number }[],
+      db.prepare('SELECT id, name, email, area_id, is_demo FROM people ORDER BY is_demo DESC, id').all() as { id: number; name: string; email: string; area_id: number; is_demo: number }[],
+    );
+    for (const a of visible.areas) {
       if (!areaIds.has(key(a.name))) areaIds.set(key(a.name), a.id);
     }
     const usedColors = new Set((db.prepare('SELECT color FROM areas').all() as { color: string }[]).map((c) => c.color));
@@ -158,7 +164,6 @@ export function runImport(rawRows: unknown, mode: 'merge' | 'replace', dryRun: b
     }
 
     // ---------- personas
-    const existing = db.prepare('SELECT id, name, email, area_id FROM people').all() as { id: number; name: string; email: string; area_id: number }[];
     const byEmail = new Map<string, number>();
     const byNameArea = new Map<string, number>();
     const byName = new Map<string, number[]>();
@@ -169,7 +174,7 @@ export function runImport(rawRows: unknown, mode: 'merge' | 'replace', dryRun: b
       if (!list.includes(id)) list.push(id);
       byName.set(key(name), list);
     };
-    existing.forEach((p) => index(p.id, p.name, p.email, p.area_id));
+    visible.people.forEach((p) => index(p.id, p.name, p.email, p.area_id));
 
     const insPerson = db.prepare(
       'INSERT INTO people (area_id, name, position, phone, extension, email, is_head, head_title, sort_order) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',

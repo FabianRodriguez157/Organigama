@@ -4,6 +4,7 @@ import path from 'node:path';
 import { dataDir, db, ensureAdmin, getSettings, headTitle, LOGO_EXTS, logoPath, rootDir, tx } from './db.ts';
 import { hashPassword, newToken, sha256, verifyPassword } from './auth.ts';
 import { runImport } from './import.ts';
+import { deleteDemo, demoHidden, demoStatus, loadDemo, setDemoHidden, visibleOrg } from './demo.ts';
 
 const PORT = Number(process.env.API_PORT ?? 3001);
 const SESSION_HOURS = 12;
@@ -176,10 +177,13 @@ app.post('/api/auth/password', requireAuth, (req, res) => {
 
 /* -------------------------------------------------------------- organigrama */
 
-app.get('/api/org', requireAuth, (_req, res) => {
-  const areas = db.prepare('SELECT * FROM areas ORDER BY sort_order, name').all();
-  const people = db.prepare('SELECT * FROM people ORDER BY is_head DESC, sort_order, name').all();
-  res.json({ areas, people, settings: getSettings() });
+app.get('/api/org', requireAuth, (req, res) => {
+  const { areas, people } = visibleOrg(
+    db.prepare('SELECT * FROM areas ORDER BY sort_order, name').all() as any[],
+    db.prepare('SELECT * FROM people ORDER BY is_head DESC, sort_order, name').all() as any[],
+  );
+  const isAdmin = (req as unknown as AuthedRequest).user.role === 'admin';
+  res.json({ areas, people, settings: getSettings(), ...(isAdmin && { demo: demoStatus() }) });
 });
 
 function areaInput(body: any, id?: number) {
@@ -217,7 +221,7 @@ app.delete('/api/areas/:id', requireAdmin, (req, res) => {
   const { subs } = db.prepare('SELECT COUNT(*) AS subs FROM areas WHERE parent_id = ?').get(id) as { subs: number };
   const { ppl } = db.prepare('SELECT COUNT(*) AS ppl FROM people WHERE area_id = ?').get(id) as { ppl: number };
   if (subs > 0 || ppl > 0) {
-    throw new HttpError(409, `No se puede eliminar: el área tiene ${subs} subárea(s) y ${ppl} persona(s). Muévelas o elimínalas primero.`);
+    throw new HttpError(409, `No se puede eliminar: el área tiene ${subs} subárea(s) y ${ppl} persona(s). Muévelas o elimínalas primero.${demoHidden() ? ' (Se cuentan también los datos de ejemplo ocultos.)' : ''}`);
   }
   db.prepare('DELETE FROM areas WHERE id = ?').run(id);
   res.json({ ok: true });
@@ -321,39 +325,30 @@ app.delete('/api/settings/logo', requireAdmin, (_req, res) => {
 /* ------------------------------------------------------- limpiar organigrama */
 
 /**
- * scope "demo": quita solo los datos de ejemplo. Si alguien real quedó dentro de
+ * scope "demo": borra solo los datos de ejemplo. Si alguien real quedó dentro de
  * un área de ejemplo, esa área se conserva para no perder a esa persona.
  * scope "all": borra todas las áreas y personas (los usuarios no se tocan).
  */
 app.post('/api/org/clear', requireAdmin, (req, res) => {
   const scope = req.body?.scope === 'all' ? 'all' : 'demo';
   const result = tx(() => {
-    if (scope === 'all') {
-      const { a } = db.prepare('SELECT COUNT(*) AS a FROM areas').get() as { a: number };
-      const { p } = db.prepare('SELECT COUNT(*) AS p FROM people').get() as { p: number };
-      db.exec('DELETE FROM people; UPDATE areas SET parent_id = NULL; DELETE FROM areas;');
-      return { areasDeleted: a, peopleDeleted: p, areasKept: 0 };
-    }
-    const peopleDeleted = Number(db.prepare('DELETE FROM people WHERE is_demo = 1').run().changes);
-    // Borra áreas de ejemplo de abajo hacia arriba mientras queden vacías
-    let areasDeleted = 0;
-    for (;;) {
-      const removed = Number(
-        db.prepare(
-          `DELETE FROM areas WHERE is_demo = 1
-             AND NOT EXISTS (SELECT 1 FROM people p WHERE p.area_id = areas.id)
-             AND NOT EXISTS (SELECT 1 FROM areas c WHERE c.parent_id = areas.id)`,
-        ).run().changes,
-      );
-      if (!removed) break;
-      areasDeleted += removed;
-    }
-    const { kept } = db.prepare('SELECT COUNT(*) AS kept FROM areas WHERE is_demo = 1').get() as { kept: number };
-    // Las que se conservan pasan a ser datos reales
-    db.prepare('UPDATE areas SET is_demo = 0 WHERE is_demo = 1').run();
-    return { areasDeleted, peopleDeleted, areasKept: kept };
+    if (scope === 'demo') return deleteDemo();
+    const { a } = db.prepare('SELECT COUNT(*) AS a FROM areas').get() as { a: number };
+    const { p } = db.prepare('SELECT COUNT(*) AS p FROM people').get() as { p: number };
+    db.exec('DELETE FROM people; UPDATE areas SET parent_id = NULL; DELETE FROM areas;');
+    setDemoHidden(false);
+    return { areasDeleted: a, peopleDeleted: p, areasKept: 0 };
   });
   res.json(result);
+});
+
+/** Datos de ejemplo: "hide" los oculta a todos, "show" los muestra, "load" los carga o repone desde cero. */
+app.post('/api/demo', requireAdmin, (req, res) => {
+  const action = req.body?.action;
+  if (action === 'load') loadDemo();
+  else if (action === 'hide' || action === 'show') setDemoHidden(action === 'hide');
+  else throw new HttpError(400, 'Acción no válida');
+  res.json(demoStatus());
 });
 
 /* --------------------------------------------------------- importar Excel */

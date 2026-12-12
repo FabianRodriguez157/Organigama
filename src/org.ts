@@ -45,7 +45,9 @@ export function indexOrg(data: OrgData) {
 
   /** Jefe directo: el indicado en "reporta a" o, si no hay, el jefe de su área. */
   const managerOf = (p: Person): Person | undefined => {
-    if (p.reports_to != null) return personById.get(p.reports_to);
+    // (si esa persona es del ejemplo y está oculta, se usa el responsable del área)
+    const boss = p.reports_to != null ? personById.get(p.reports_to) : undefined;
+    if (boss) return boss;
     // Un jefe sin "reporta a" depende del jefe del área superior
     let areaId: number | null = p.is_head ? (areaById.get(p.area_id)?.parent_id ?? null) : p.area_id;
     const seen = new Set<number>();

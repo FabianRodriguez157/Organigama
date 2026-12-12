@@ -570,3 +570,12 @@ body, .topbar, .tree-pane, .editor-pane, .panel-card, .detail-panel, .person-car
 .seg button { height: 34px; padding: 0 14px; border: 0; border-radius: 8px; background: transparent; font-weight: 600; font-size: 14px; color: var(--muted); transition: background-color 0.15s, color 0.15s; }
 .seg button:hover { color: var(--ink); }
 .seg button.on { background: var(--brand); color: #fff; box-shadow: var(--shadow-sm); }
+
+/* datos de ejemplo */
+.demo-card { grid-column: 1 / -1; }
+.demo-state { font-size: 12px; font-weight: 700; padding: 3px 10px; border-radius: 99px; background: var(--brand-soft-2); color: var(--brand-2); }
+.demo-state.off { background: var(--soft); color: var(--muted); }
+:root[data-theme='dark'] .demo-state:not(.off) { color: #b3cfc0; }
+.demo-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 16px; }
+.btn.big { height: 54px; padding: 0 24px; font-size: 16px; border-radius: 14px; }
+@media (max-width: 700px) { .demo-actions .btn { width: 100%; } }

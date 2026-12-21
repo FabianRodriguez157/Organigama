@@ -195,14 +195,14 @@ function areaInput(body: any, id?: number) {
     throw new HttpError(400, 'Un área no puede quedar dentro de sí misma ni de sus subáreas');
   }
   const color = typeof body?.color === 'string' && /^#[0-9a-fA-F]{6}$/.test(body.color) ? body.color : '#2563eb';
-  return { name, description: text(body?.description, 500), color, parent_id, sort_order: int(body?.sort_order) };
+  return { name, description: text(body?.description, 500), color, parent_id, sort_order: int(body?.sort_order), aside: body?.aside ? 1 : 0 };
 }
 
 app.post('/api/areas', requireAdmin, (req, res) => {
   const a = areaInput(req.body);
   const r = db
-    .prepare('INSERT INTO areas (parent_id, name, description, color, sort_order) VALUES (?, ?, ?, ?, ?)')
-    .run(a.parent_id, a.name, a.description, a.color, a.sort_order);
+    .prepare('INSERT INTO areas (parent_id, name, description, color, sort_order, aside) VALUES (?, ?, ?, ?, ?, ?)')
+    .run(a.parent_id, a.name, a.description, a.color, a.sort_order, a.aside);
   res.status(201).json({ id: Number(r.lastInsertRowid) });
 });
 
@@ -210,8 +210,8 @@ app.put('/api/areas/:id', requireAdmin, (req, res) => {
   const id = optId(req.params.id)!;
   if (!exists('areas', id)) throw new HttpError(404, 'El área no existe');
   const a = areaInput(req.body, id);
-  db.prepare('UPDATE areas SET parent_id = ?, name = ?, description = ?, color = ?, sort_order = ? WHERE id = ?').run(
-    a.parent_id, a.name, a.description, a.color, a.sort_order, id,
+  db.prepare('UPDATE areas SET parent_id = ?, name = ?, description = ?, color = ?, sort_order = ?, aside = ? WHERE id = ?').run(
+    a.parent_id, a.name, a.description, a.color, a.sort_order, a.aside, id,
   );
   res.json({ id });
 });

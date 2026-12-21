@@ -3,7 +3,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { Layers, LocateFixed, LogOut, Minus, Network, Plus, Settings, Users } from 'lucide-react';
 import { headLabel, type Area, type OrgData, type Person, type Rect, type User } from '../types';
 import { indexOrg } from '../org';
-import { layoutAreas, NH, NW } from '../layout';
+import { LABEL_H, layoutAreas, NH, NW } from '../layout';
 import { clamp, readableText } from '../utils';
 import SearchBox from './SearchBox';
 import AreaDetail from './AreaDetail';
@@ -12,7 +12,7 @@ import ThemeToggle from './ThemeToggle';
 import BrandLogo from './BrandLogo';
 
 type Cam = { x: number; y: number; k: number };
-const MIN_K = 0.18;
+const MIN_K = 0.18; // si el organigrama no cabe con este zoom, se permite alejar hasta que quepa
 const MAX_K = 2.2;
 const FAR_K = 0.5; // por debajo de este zoom, las áreas se ven como bloques grandes con su nombre
 const TOP_GAP = 76; // espacio de la barra superior
@@ -112,12 +112,21 @@ export default function MapView({
     return { k, x: vw / 2 - (r.x + r.w / 2) * k, y: TOP_GAP / 2 + vh / 2 - (r.y + r.h / 2) * k };
   }, []);
 
+  /** Zoom con el que se ve el organigrama completo. */
+  const fitK = useCallback(() => {
+    const vp = vpRef.current;
+    const L = layoutRef.current;
+    if (!vp || !L.width) return 1;
+    return clamp(Math.min((vp.clientWidth - 80) / L.width, (vp.clientHeight - TOP_GAP - 80) / L.height), 0.06, 1);
+  }, []);
+  const minK = useCallback(() => Math.min(MIN_K, fitK()), [fitK]);
+
   const fitCam = useCallback((): Cam => {
     const vp = vpRef.current;
     if (!vp || !layout.width) return { x: 0, y: 0, k: 1 };
-    const k = clamp(Math.min((vp.clientWidth - 80) / layout.width, (vp.clientHeight - TOP_GAP - 80) / layout.height), MIN_K, 1);
+    const k = fitK();
     return camFor({ x: 0, y: 0, w: layout.width, h: layout.height }, k);
-  }, [layout, camFor]);
+  }, [layout, camFor, fitK]);
 
   const fitted = useRef(false);
   useLayoutEffect(() => {
@@ -130,7 +139,7 @@ export default function MapView({
   const zoomBy = (factor: number) => {
     const vp = vpRef.current!;
     const c = cam.current;
-    const k = clamp(c.k * factor, MIN_K, MAX_K);
+    const k = clamp(c.k * factor, minK(), MAX_K);
     const mx = vp.clientWidth / 2;
     const my = vp.clientHeight / 2;
     animateTo({ k, x: mx - (mx - c.x) * (k / c.k), y: my - (my - c.y) * (k / c.k) }, 280);
@@ -169,13 +178,13 @@ export default function MapView({
       const my = e.clientY - r.top;
       const dy = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY;
       const c = cam.current;
-      const k = clamp(c.k * Math.exp(-dy * (e.ctrlKey ? 0.01 : 0.0015)), MIN_K, MAX_K);
+      const k = clamp(c.k * Math.exp(-dy * (e.ctrlKey ? 0.01 : 0.0015)), minK(), MAX_K);
       cam.current = { k, x: mx - (mx - c.x) * (k / c.k), y: my - (my - c.y) * (k / c.k) };
       apply();
     };
     vp.addEventListener('wheel', onWheel, { passive: false });
     return () => vp.removeEventListener('wheel', onWheel);
-  }, [apply]);
+  }, [apply, minK]);
 
   // Arrastrar para moverse
   const onPointerDown = (e: React.PointerEvent) => {
@@ -307,6 +316,22 @@ export default function MapView({
     [layout, idx, selectedId, rootCount],
   );
 
+  // Títulos de las filas aparte (ej. "Empresas del Grupo")
+  const rowLabels = layout.labels.map((n) => (
+    <button
+      key={n.area.id}
+      data-area={n.area.id}
+      className="row-label"
+      style={{ left: n.x, top: n.y, height: LABEL_H, '--c': n.area.color } as CSSProperties}
+      onClick={() => {
+        if (!drag.current.moved) openRef.current(n.area.id);
+      }}
+      title={`Ver ${n.area.name}`}
+    >
+      {n.area.name}
+    </button>
+  ));
+
   /* ------------------------------------------------------------- render */
 
   return (
@@ -345,16 +370,17 @@ export default function MapView({
         onPointerUp={onPointerUp}
         onPointerCancel={onPointerUp}
         onDoubleClick={(e) => {
-          if (!(e.target as HTMLElement).closest('.area-card')) zoomBy(1.6);
+          if (!(e.target as HTMLElement).closest('.area-card, .row-label')) zoomBy(1.6);
         }}
       >
         <div className="parallax">
           <div ref={worldRef} className={`world ${far ? 'far' : ''}`} style={{ width: layout.width, height: layout.height }}>
             <svg className="edges" width={layout.width} height={layout.height} aria-hidden="true">
-              {layout.edges.map((d, i) => (
-                <path key={i} d={d} />
+              {layout.edges.map((e, i) => (
+                <path key={i} d={e.d} style={e.color ? { stroke: e.color } : undefined} />
               ))}
             </svg>
+            {rowLabels}
             {cards}
           </div>
         </div>

@@ -51,6 +51,7 @@ export function AreaForm({
     color: item?.color ?? PALETTE.find((c) => !used.has(c)) ?? PALETTE[data.areas.length % PALETTE.length],
     parent_id: item ? item.parent_id : (parentId ?? data.areas.find((a) => a.parent_id == null)?.id ?? null),
     sort_order: item?.sort_order ?? 0,
+    aside: !!item?.aside,
   });
   const [busy, setBusy] = useState(false);
   const options = useMemo(() => areaOptions(data.areas, item?.id), [data.areas, item]);
@@ -120,6 +121,19 @@ export function AreaForm({
         </select>
         <small className="hint">El área aparecerá en el mapa debajo del área que elijas.</small>
       </label>
+
+      {f.parent_id != null && (
+        <label className="check">
+          <input type="checkbox" checked={f.aside} onChange={(e) => setF({ ...f, aside: e.target.checked })} />
+          <span>
+            Mostrar sus subáreas en una fila aparte
+            <small>
+              Para grupos como «Empresas del Grupo»: en el mapa sus subáreas salen en una fila propia, justo debajo del área
+              superior, y esta área queda como el título de la fila.
+            </small>
+          </span>
+        </label>
+      )}
 
       <div className="field">
         <span>Color del grupo en el mapa</span>

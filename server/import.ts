@@ -9,6 +9,7 @@ export type ImportRow = {
   name: string;
   position: string;
   is_head: string;
+  aside: string;
   phone: string;
   extension: string;
   email: string;
@@ -70,6 +71,7 @@ export function runImport(rawRows: unknown, mode: 'merge' | 'replace', dryRun: b
     email: str(r?.email, 160),
     reports_to: str(r?.reports_to, 160),
     color: str(r?.color, 20),
+    aside: str(r?.aside, 10),
   })).filter((r) => Object.entries(r).some(([k, v]) => k !== 'row' && v));
   res.rowsRead = rows.length;
 
@@ -150,6 +152,15 @@ export function runImport(rawRows: unknown, mode: 'merge' | 'replace', dryRun: b
         setColor.run(c, id);
         touchedAreas.add(id);
       }
+    }
+    // Fila aparte: una celda vacía no cambia lo que ya estaba
+    const setAside = db.prepare('UPDATE areas SET aside = ? WHERE id = ?');
+    for (const r of rows) {
+      const v = key(r.aside);
+      if (!v) continue;
+      const id = areaIds.get(key(r.area))!;
+      setAside.run(['si', 's', 'x', '1', 'true'].includes(v) ? 1 : 0, id);
+      touchedAreas.add(id);
     }
     // Detectar ciclos entre áreas (A dentro de B y B dentro de A)
     const parentRows = new Map((db.prepare('SELECT id, parent_id, name FROM areas').all() as { id: number; parent_id: number | null; name: string }[]).map((a) => [a.id, a]));

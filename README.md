@@ -53,7 +53,7 @@ También se puede cargar desde la consola con `npm run seed:demo` (o `npm run se
 
 En **Administrar → Excel**:
 
-1. **Descargar plantilla**. Cada fila es una persona, con estas columnas: Área, Área superior, Nombre, Cargo, Responsable (Jefe/Gerente/Director/Presidente), Teléfono, Correo, Reporta a y Color del área. Solo «Área» es obligatoria.
+1. **Descargar plantilla**. Cada fila es una persona, con estas columnas: Área, Área superior, Nombre, Cargo, Responsable (Jefe/Gerente/Director/Presidente), Teléfono, Correo, Reporta a, Color del área y Fila aparte (Sí: sus subáreas salen en una fila propia bajo el área superior). Solo «Área» es obligatoria.
 2. Llénala. El programa también reconoce otros nombres de columna habituales («Puesto», «Celular», «E-mail», «Depende de», «Jefe directo»…) y salta las filas de título que haya sobre los encabezados.
 3. Elige el modo:
    - **Agregar / actualizar**: conserva lo actual. Reconoce a cada persona por su correo, o por nombre + área. Las celdas vacías no borran datos ya registrados.

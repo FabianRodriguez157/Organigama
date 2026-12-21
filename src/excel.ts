@@ -3,7 +3,7 @@ import writeXlsxFile from 'write-excel-file/browser';
 import { headLabel, type Area, type OrgData } from './types';
 import { norm } from './utils';
 
-export type RowKey = 'area' | 'parent' | 'name' | 'position' | 'is_head' | 'phone' | 'email' | 'reports_to' | 'color';
+export type RowKey = 'area' | 'parent' | 'name' | 'position' | 'is_head' | 'phone' | 'email' | 'reports_to' | 'color' | 'aside';
 export type ParsedRow = Record<RowKey, string> & { row: number };
 
 /** Columnas de la plantilla, en orden, con los nombres alternativos que se aceptan. */
@@ -17,6 +17,7 @@ export const COLUMNS: { key: RowKey; title: string; width: number; aliases: stri
   { key: 'email', title: 'Correo', width: 32, aliases: ['correo', 'email', 'e mail', 'correo electronico', 'mail'] },
   { key: 'reports_to', title: 'Reporta a (correo o nombre)', width: 32, aliases: ['reporta a', 'jefe directo', 'reporta'] },
   { key: 'color', title: 'Color del área', width: 14, aliases: ['color', 'color del area'] },
+  { key: 'aside', title: 'Fila aparte (Sí/No)', width: 16, aliases: ['fila aparte', 'subareas en fila aparte'] },
 ];
 
 const headerKey = (s: string) =>
@@ -73,6 +74,7 @@ export function templateBlob() {
     ['• “Responsable”: para quien está a cargo del área escribe Jefe, Gerente, Director o Presidente (también vale «Sí», que cuenta como Jefe). Déjalo vacío para el resto.'],
     ['• “Reporta a”: correo (recomendado) o nombre de su jefe directo. Si lo dejas vacío, queda bajo el jefe de su área.'],
     ['• “Color del área”: código como #2f5d46. Si lo dejas vacío se asigna uno automáticamente.'],
+    ['• “Fila aparte”: escribe Sí en un área agrupadora (ej. Empresas del Grupo) para que sus subáreas salgan en una fila propia debajo del área superior.'],
     ['• Los nombres de las áreas deben ser únicos (no dos áreas llamadas igual).'],
     ['• Si importas en modo “Agregar / actualizar”, las personas se reconocen por su correo (o por nombre + área).'],
   ].map((r, i) => (i === 0 ? [{ value: r[0], fontWeight: 'bold' as const, fontSize: 14 }] : r));
@@ -108,12 +110,12 @@ export function exportBlob(data: OrgData) {
   for (const a of ordered) {
     const parent = a.parent_id != null ? (areaById.get(a.parent_id)?.name ?? '') : '';
     const people = data.people.filter((p) => p.area_id === a.id);
-    if (!people.length) rows.push([a.name, parent, '', '', '', '', '', '', a.color]);
+    if (!people.length) rows.push([a.name, parent, '', '', '', '', '', '', a.color, a.aside ? 'Sí' : '']);
     people.forEach((p, i) => {
       const boss = p.reports_to != null ? personById.get(p.reports_to) : undefined;
       rows.push([
         a.name, parent, p.name, p.position, headLabel(p), p.phone, p.email,
-        boss ? boss.email || boss.name : '', i === 0 ? a.color : '',
+        boss ? boss.email || boss.name : '', i === 0 ? a.color : '', i === 0 && a.aside ? 'Sí' : '',
       ]);
     });
   }
@@ -153,7 +155,7 @@ export async function parseExcel(file: Blob): Promise<{ rows: ParsedRow[]; sheet
         for (const c of COLUMNS) r[c.key] = map.has(c.key) ? cellText(data[i][map.get(c.key)!]) : '';
         if (COLUMNS.some((c) => r[c.key])) rows.push(r);
       }
-      const missing = COLUMNS.filter((c) => !map.has(c.key)).map((c) => c.title);
+      const missing = COLUMNS.filter((c) => !map.has(c.key) && c.key !== 'aside').map((c) => c.title);
       return { rows, sheet: s.sheet, missing, columns: [...map.keys()] };
     }
   }

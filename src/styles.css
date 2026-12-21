@@ -195,6 +195,10 @@ h1, h2, h3, h4, p { margin: 0; }
 .edges { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
 .edges path { fill: none; stroke: var(--edge); stroke-width: 4; stroke-linecap: round; }
 .world.far .edges path { stroke-width: 7; }
+/* Título de una fila aparte: texto sobre la línea del grupo */
+.row-label { position: absolute; display: flex; align-items: flex-end; padding: 0 0 2px 16px; border: 0; background: transparent; white-space: nowrap; font: inherit; font-weight: 700; font-size: 24px; color: color-mix(in srgb, var(--c) 70%, var(--ink)); cursor: pointer; }
+.row-label:hover { text-decoration: underline; }
+.world.far .row-label { font-size: 44px; line-height: 1; }
 
 .area-card {
   position: absolute; display: flex; flex-direction: column; justify-content: space-between; text-align: left;

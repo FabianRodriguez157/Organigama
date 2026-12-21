@@ -60,6 +60,12 @@ for (const table of ['areas', 'people']) {
   if (!cols.some((c) => c.name === 'is_demo')) db.exec(`ALTER TABLE ${table} ADD COLUMN is_demo INTEGER NOT NULL DEFAULT 0`);
 }
 
+// Migración: área que muestra sus subáreas en una fila aparte (ej. las empresas del grupo)
+{
+  const cols = db.prepare('PRAGMA table_info(areas)').all() as { name: string }[];
+  if (!cols.some((c) => c.name === 'aside')) db.exec('ALTER TABLE areas ADD COLUMN aside INTEGER NOT NULL DEFAULT 0');
+}
+
 // Migración: tipo de responsable (jefe, gerente, director, presidente) de quien está marcado como responsable
 export const HEAD_TITLES = ['jefe', 'gerente', 'director', 'presidente'] as const;
 export type HeadTitle = (typeof HEAD_TITLES)[number];

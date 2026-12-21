@@ -5,6 +5,8 @@ export type Area = {
   description: string;
   color: string;
   sort_order: number;
+  /** 1 = no se dibuja como tarjeta: sus subáreas van en una fila aparte bajo el área superior */
+  aside?: number;
   is_demo?: number;
 };
 

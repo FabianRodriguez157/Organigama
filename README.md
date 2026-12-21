@@ -64,6 +64,12 @@ En **Administrar → Excel**:
 
 Notas: los nombres de área deben ser únicos, y en «Reporta a» conviene poner el correo del jefe, para evitar confusiones entre personas con el mismo nombre.
 
+### Solo teléfonos y correos
+
+En **Administrar → Personas** está la lista de todo el personal. El teléfono y el correo se escriben directamente en la tabla y se guardan al salir de la celda; los filtros «Sin correo» y «Sin teléfono» muestran lo que falta.
+
+También se puede hacer por Excel: **Descargar plantilla** trae los nombres ya puestos, se llenan las columnas Teléfono y Correo, y **Subir Excel** muestra los cambios antes de guardarlos. No crea ni mueve personas, y las celdas vacías no borran nada. Reconoce los nombres sin importar mayúsculas, tildes ni el orden («PÉREZ SOTO ANA» = «Ana Pérez Soto»).
+
 ## Uso en producción (red de la empresa)
 
 ```powershell

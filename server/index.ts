@@ -4,6 +4,7 @@ import path from 'node:path';
 import { dataDir, db, ensureAdmin, getSettings, headTitle, LOGO_EXTS, logoPath, rootDir, tx } from './db.ts';
 import { hashPassword, newToken, sha256, verifyPassword } from './auth.ts';
 import { runImport } from './import.ts';
+import { importContacts, validEmail } from './contacts.ts';
 import { deleteDemo, demoHidden, demoStatus, loadDemo, setDemoHidden, visibleOrg } from './demo.ts';
 
 const PORT = Number(process.env.API_PORT ?? 3001);
@@ -35,7 +36,7 @@ const smallJson = express.json({ limit: '1mb' });
 const bigJson = express.json({ limit: '20mb' });
 const logoJson = express.json({ limit: '4mb' });
 app.use((req, res, next) =>
-  (req.path === '/api/import' ? bigJson : req.path === '/api/settings/logo' ? logoJson : smallJson)(req, res, next),
+  (req.path === '/api/import' || req.path === '/api/people/contacts' ? bigJson : req.path === '/api/settings/logo' ? logoJson : smallJson)(req, res, next),
 );
 
 /* ---------------------------------------------------------------- helpers */
@@ -273,6 +274,25 @@ app.put('/api/people/:id', requireAdmin, (req, res) => {
      email = ?, is_head = ?, head_title = ?, sort_order = ? WHERE id = ?`,
   ).run(p.area_id, p.reports_to, p.name, p.position, p.phone, p.extension, p.email, p.is_head, p.head_title, p.sort_order, id);
   res.json({ id });
+});
+
+/** Edición rápida: solo teléfono y/o correo, sin tocar el resto de sus datos. */
+app.patch('/api/people/:id/contact', requireAdmin, (req, res) => {
+  const id = optId(req.params.id)!;
+  if (!exists('people', id)) throw new HttpError(404, 'La persona no existe');
+  const phone = req.body?.phone === undefined ? null : text(req.body.phone, 40);
+  const email = req.body?.email === undefined ? null : text(req.body.email, 160);
+  if (email && !validEmail(email)) throw new HttpError(400, 'El correo no tiene un formato válido');
+  db.prepare('UPDATE people SET phone = COALESCE(?, phone), email = COALESCE(?, email) WHERE id = ?').run(phone, email, id);
+  res.json({ id });
+});
+
+/** Teléfonos y correos desde un Excel, para personas que ya existen. */
+app.post('/api/people/contacts', requireAdmin, (req, res) => {
+  const rows = req.body?.rows;
+  if (!Array.isArray(rows) || !rows.length) throw new HttpError(400, 'El archivo no tiene filas válidas');
+  if (rows.length > 20000) throw new HttpError(400, 'El archivo tiene demasiadas filas (máximo 20 000)');
+  res.json(importContacts(rows, req.body?.dryRun !== false));
 });
 
 app.delete('/api/people/:id', requireAdmin, (req, res) => {

@@ -1,7 +1,7 @@
 import { useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
-  Building2, ChevronDown, FileSpreadsheet, ChevronRight, FolderPlus, FolderTree, KeyRound, Layers, LogOut, Map as MapIcon,
+  Building2, ChevronDown, Contact, FileSpreadsheet, ChevronRight, FolderPlus, FolderTree, KeyRound, Layers, LogOut, Map as MapIcon,
   Eraser, Eye, EyeOff, FlaskConical, Laptop, Loader2, Moon, Trash2, Network, Palette, Plus, RotateCcw, Search, Settings2, Sun, UserPlus, UserRound, Users,
 } from 'lucide-react';
 import { headLabel, type Area, type DemoStatus, type OrgData, type Person, type User } from '../types';
@@ -17,6 +17,7 @@ import BrandLogo from '../components/BrandLogo';
 import { useTheme, type ThemePref } from '../theme';
 import ImportExport from './ImportExport';
 import LogoUploader from './LogoUploader';
+import PeopleAdmin from './PeopleAdmin';
 
 type Editor =
   | { kind: 'choose'; areaId?: number }
@@ -40,7 +41,7 @@ export default function AdminPanel({
   onLogout: () => void;
 }) {
   const { toast } = useUi();
-  const [tab, setTab] = useState<'estructura' | 'excel' | 'usuarios' | 'ajustes'>('estructura');
+  const [tab, setTab] = useState<'estructura' | 'personas' | 'excel' | 'usuarios' | 'ajustes'>('estructura');
   const [editor, setEditor] = useState<Editor>(null);
   const [collapsed, setCollapsed] = useState<Set<number>>(new Set());
   const [q, setQ] = useState('');
@@ -151,6 +152,9 @@ export default function AdminPanel({
           <button className={tab === 'estructura' ? 'on' : ''} onClick={() => setTab('estructura')}>
             <FolderTree size={16} /> Estructura
           </button>
+          <button className={tab === 'personas' ? 'on' : ''} onClick={() => setTab('personas')}>
+            <Contact size={16} /> Personas
+          </button>
           <button className={tab === 'excel' ? 'on' : ''} onClick={() => setTab('excel')}>
             <FileSpreadsheet size={16} /> Excel
           </button>
@@ -255,6 +259,20 @@ export default function AdminPanel({
         </div>
       )}
 
+      {tab === 'personas' && (
+        <PeopleAdmin
+          data={data}
+          reload={reload}
+          onEdit={(item) => {
+            setTab('estructura');
+            edit({ kind: 'person', item, n: 0 });
+          }}
+          onAdd={() => {
+            setTab('estructura');
+            edit(data.areas.length ? { kind: 'person', n: 0 } : { kind: 'choose' });
+          }}
+        />
+      )}
       {tab === 'excel' && <ImportExport data={data} reload={reload} />}
       {tab === 'usuarios' && <UsersAdmin me={user} />}
       {tab === 'ajustes' && <SettingsAdmin data={data} reload={reload} />}

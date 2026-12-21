@@ -1,6 +1,6 @@
 import readXlsxFile from 'read-excel-file/browser';
 import writeXlsxFile from 'write-excel-file/browser';
-import { headLabel, type Area, type OrgData } from './types';
+import { headLabel, type Area, type OrgData, type Person } from './types';
 import { norm } from './utils';
 
 export type RowKey = 'area' | 'parent' | 'name' | 'position' | 'is_head' | 'phone' | 'email' | 'reports_to' | 'color' | 'aside';
@@ -10,7 +10,7 @@ export type ParsedRow = Record<RowKey, string> & { row: number };
 export const COLUMNS: { key: RowKey; title: string; width: number; aliases: string[] }[] = [
   { key: 'area', title: 'Área', width: 28, aliases: ['area', 'departamento', 'unidad'] },
   { key: 'parent', title: 'Área superior', width: 28, aliases: ['area superior', 'depende de', 'area padre', 'superior'] },
-  { key: 'name', title: 'Nombre', width: 30, aliases: ['nombre', 'nombres', 'nombre completo', 'colaborador', 'persona', 'apellidos y nombres', 'nombres y apellidos'] },
+  { key: 'name', title: 'Nombre', width: 30, aliases: ['nombre', 'nombres', 'nombre completo', 'colaborador', 'persona', 'apellidos y nombres', 'nombres y apellidos', 'apellido y nombre', 'nombre y apellido'] },
   { key: 'position', title: 'Cargo', width: 30, aliases: ['cargo', 'puesto'] },
   { key: 'is_head', title: 'Responsable (Jefe/Gerente/Director/Presidente)', width: 22, aliases: ['responsable', 'es jefe', 'jefe', 'jefe de area', 'es responsable', 'tipo de responsable'] },
   { key: 'phone', title: 'Teléfono', width: 16, aliases: ['telefono', 'celular', 'telefono celular', 'movil', 'numero'] },
@@ -130,8 +130,8 @@ const cellText = (v: unknown) => {
   return String(v).trim();
 };
 
-/** Lee un .xlsx y devuelve las filas reconocidas. Lanza un error con un mensaje claro si no puede. */
-export async function parseExcel(file: Blob): Promise<{ rows: ParsedRow[]; sheet: string; missing: string[]; columns: RowKey[] }> {
+/** Busca la fila de encabezados y lee las filas de debajo. `ok` decide si los encabezados sirven. */
+async function readRows(file: Blob, ok: (keys: Set<RowKey>) => boolean) {
   let sheets;
   try {
     sheets = await readXlsxFile(file);
@@ -148,16 +148,63 @@ export async function parseExcel(file: Blob): Promise<{ rows: ParsedRow[]; sheet
         const c = COLUMNS.find((c) => c.aliases.includes(k));
         if (c && !map.has(c.key)) map.set(c.key, col);
       });
-      if (!map.has('area') || map.size < 2) continue;
+      if (!ok(new Set(map.keys()))) continue;
       const rows: ParsedRow[] = [];
       for (let i = h + 1; i < data.length; i++) {
         const r = { row: i + 1 } as ParsedRow;
         for (const c of COLUMNS) r[c.key] = map.has(c.key) ? cellText(data[i][map.get(c.key)!]) : '';
         if (COLUMNS.some((c) => r[c.key])) rows.push(r);
       }
-      const missing = COLUMNS.filter((c) => !map.has(c.key) && c.key !== 'aside').map((c) => c.title);
-      return { rows, sheet: s.sheet, missing, columns: [...map.keys()] };
+      return { rows, sheet: s.sheet, columns: [...map.keys()] };
     }
   }
-  throw new Error('No se encontró una fila de encabezados con al menos la columna “Área”. Usa la plantilla como guía.');
+  return null;
+}
+
+/** Lee un .xlsx y devuelve las filas reconocidas. Lanza un error con un mensaje claro si no puede. */
+export async function parseExcel(file: Blob): Promise<{ rows: ParsedRow[]; sheet: string; missing: string[]; columns: RowKey[] }> {
+  const r = await readRows(file, (k) => k.has('area') && k.size >= 2);
+  if (!r) throw new Error('No se encontró una fila de encabezados con al menos la columna “Área”. Usa la plantilla como guía.');
+  return { ...r, missing: COLUMNS.filter((c) => !r.columns.includes(c.key) && c.key !== 'aside').map((c) => c.title) };
+}
+
+/* ------------------------------------------------ contactos (teléfono y correo) */
+
+export type ContactRow = Pick<ParsedRow, 'row' | 'name' | 'area' | 'phone' | 'email'>;
+
+/** Plantilla de contactos: una fila por persona ya registrada, lista para llenar teléfono y correo. */
+export async function downloadContactsTemplate(people: (Person & { area: string })[]) {
+  download(await contactsBlob(people), 'plantilla-contactos.xlsx');
+}
+
+export function contactsBlob(people: (Person & { area: string })[]) {
+  // Formato de texto: conserva ceros a la izquierda y permite escribir +51…
+  const asText = (v: string) => ({ value: v || undefined, type: String, format: '@' });
+  const head = ['Nombre', 'Área', 'Cargo', 'Teléfono', 'Correo'].map((value) => ({ value, ...HEADER_STYLE }));
+  return build([
+    {
+      sheet: 'Contactos',
+      data: [head, ...people.map((p) => [p.name, p.area, p.position, asText(p.phone), asText(p.email)])],
+      widths: [40, 36, 48, 20, 38],
+    },
+    {
+      sheet: 'Instrucciones',
+      data: [
+        [{ value: 'Cómo llenar los contactos', fontWeight: 'bold' as const, fontSize: 14 }],
+        [''],
+        ['• Llena solo las columnas “Teléfono” y “Correo”. No cambies los nombres.'],
+        ['• Una celda vacía no borra lo que ya estaba registrado.'],
+        ['• “Área” solo se usa para distinguir a personas con el mismo nombre; “Cargo” es informativo.'],
+        ['• Al subirlo no se crean personas nuevas ni se mueven de área.'],
+      ],
+      widths: [100],
+    },
+  ]);
+}
+
+/** Lee un Excel de contactos: necesita Nombre y al menos Teléfono o Correo. */
+export async function parseContacts(file: Blob): Promise<ContactRow[]> {
+  const r = await readRows(file, (k) => k.has('name') && (k.has('phone') || k.has('email')));
+  if (!r) throw new Error('El Excel debe tener la columna “Nombre” y al menos “Teléfono” o “Correo”. Usa la plantilla como guía.');
+  return r.rows.map(({ row, name, area, phone, email }) => ({ row, name, area, phone, email })).filter((x) => x.name || x.phone || x.email);
 }

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, useRef } from 'react';
 import { api, ApiError } from './api';
 import type { OrgData, Settings, User } from './types';
 import DotsBackground from './components/DotsBackground';
@@ -19,9 +19,12 @@ export default function App() {
     api<Settings>('/public/settings').then(setBrand).catch(() => {});
   }, []);
 
+  const loadSeq = useRef(0);
   const load = useCallback(async () => {
     try {
+      const n = ++loadSeq.current;
       const d = await api<OrgData>('/org');
+      if (n !== loadSeq.current) return; // ya hay una carga más reciente en camino
       setData(d);
       setBrand(d.settings);
     } catch (e) {

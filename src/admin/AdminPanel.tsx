@@ -10,7 +10,7 @@ import { indexOrg } from '../org';
 import { norm } from '../utils';
 import Avatar from '../components/Avatar';
 import { useUi } from '../components/ui';
-import { AreaForm, PersonForm } from './forms';
+import { AreaForm, PersonForm, type PersonMode } from './forms';
 import UsersAdmin from './UsersAdmin';
 import ThemeToggle from '../components/ThemeToggle';
 import BrandLogo from '../components/BrandLogo';
@@ -22,7 +22,7 @@ import PeopleAdmin from './PeopleAdmin';
 type Editor =
   | { kind: 'choose'; areaId?: number }
   | { kind: 'area'; item?: Area; parentId?: number | null; n: number }
-  | { kind: 'person'; item?: Person; areaId?: number; n: number }
+  | { kind: 'person'; item?: Person; areaId?: number; mode?: PersonMode; n: number }
   | null;
 
 let formSeq = 0;
@@ -276,10 +276,11 @@ export default function AdminPanel({
                     item={editor.item}
                     areaId={editor.areaId}
                     onDone={done}
-                    onAddAnother={async (msg, areaId) => {
+                    mode={editor.mode}
+                    onAddAnother={async (msg, areaId, mode) => {
                       toast(msg);
                       await reload();
-                      edit({ kind: 'person', areaId, n: 0 });
+                      edit({ kind: 'person', areaId, mode, n: 0 });
                     }}
                     onCancel={() => setEditor(null)}
                   />

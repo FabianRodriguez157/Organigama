@@ -1,4 +1,4 @@
-import { useMemo, useState, type FormEvent } from 'react';
+import { useMemo, useRef, useState, type ClipboardEvent, type FormEvent } from 'react';
 import { Check, FolderTree, Loader2, Plus, Save, Search, Trash2, UserPlus, UserRound, X } from 'lucide-react';
 import { HEAD_TITLES, headLabel, type Area, type HeadTitle, type OrgData, type Person } from '../types';
 import { api } from '../api';
@@ -216,14 +216,14 @@ export function AreaForm({
 type Place = { area_id: number; position: string; is_head: boolean; head_title: HeadTitle };
 
 /** Selector de responsable en una sola lista: "No es responsable", Jefe, Gerente… */
-function HeadSelect({ value, onChange }: { value: Pick<Place, 'is_head' | 'head_title'>; onChange: (v: Pick<Place, 'is_head' | 'head_title'>) => void }) {
+function HeadSelect({ value, none = 'No es responsable', onChange }: { none?: string; value: Pick<Place, 'is_head' | 'head_title'>; onChange: (v: Pick<Place, 'is_head' | 'head_title'>) => void }) {
   return (
     <select
       aria-label="¿Es responsable de esa área?"
       value={value.is_head ? value.head_title : ''}
       onChange={(e) => onChange({ is_head: !!e.target.value, head_title: (e.target.value || 'jefe') as HeadTitle })}
     >
-      <option value="">No es responsable</option>
+      <option value="">{none}</option>
       {HEAD_TITLES.map((h) => (
         <option key={h.value} value={h.value}>
           {h.label}
@@ -233,32 +233,224 @@ function HeadSelect({ value, onChange }: { value: Pick<Place, 'is_head' | 'head_
   );
 }
 
-/** Agrega a un área a alguien que ya está registrado en otra, sin duplicar sus datos. */
-function ExistingPersonForm({
+export type PersonMode = 'new' | 'many' | 'existing';
+type AddAnother = (msg: string, areaId: number, mode: PersonMode) => void;
+const added = (n: number, area?: string) => `${n === 1 ? '1 persona agregada' : `${n} personas agregadas`}${area ? ` a ${area}` : ''}`;
+
+function AreaSelect({ data, value, onChange }: { data: OrgData; value: number; onChange: (id: number) => void }) {
+  const options = useMemo(() => areaOptions(data.areas), [data.areas]);
+  return (
+    <label className="field">
+      <span>¿A qué área las agregas? *</span>
+      <select value={value} onChange={(e) => onChange(Number(e.target.value))}>
+        {options.map(({ area, depth }) => (
+          <option key={area.id} value={area.id}>
+            {indent(depth) + area.name}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
+/** Ids de quienes ya están en un área, como área principal o adicional */
+const idsIn = (data: OrgData, area: number) =>
+  new Set([...data.people.filter((p) => p.area_id === area).map((p) => p.id), ...(data.placements ?? []).filter((x) => x.area_id === area).map((x) => x.person_id)]);
+
+type Row = { name: string; position: string; phone: string; email: string; is_head: boolean; head_title: HeadTitle; person_id: number | null };
+const blankRow = (): Row => ({ name: '', position: '', phone: '', email: '', is_head: false, head_title: 'jefe', person_id: null });
+const isFilled = (r: Row) => !!(r.name.trim() || r.position.trim() || r.phone.trim() || r.email.trim());
+const CELLS = ['name', 'position', 'phone', 'email'] as const;
+const CELL_LABEL = { name: 'Nombre completo', position: 'Cargo', phone: 'Teléfono', email: 'Correo' };
+
+/** Tabla para registrar varias personas de una vez. Se puede pegar desde Excel. */
+function ManyPeopleForm({
   data,
-  areaId,
-  onDone,
+  area,
+  setArea,
+  rows,
+  setRows,
   onAddAnother,
   onCancel,
 }: {
   data: OrgData;
-  areaId: number;
-  onDone: (msg: string) => void;
-  onAddAnother: (msg: string, areaId: number) => void;
+  area: number;
+  setArea: (id: number) => void;
+  rows: Row[];
+  setRows: (r: Row[]) => void;
+  onAddAnother: AddAnother;
+  onCancel: () => void;
+}) {
+  const { toast, confirm } = useUi();
+  const [busy, setBusy] = useState(false);
+  const table = useRef<HTMLDivElement>(null);
+  const areaById = useMemo(() => new Map(data.areas.map((a) => [a.id, a])), [data.areas]);
+  const byName = useMemo(() => new Map(data.people.map((p) => [norm(p.name.trim()), p])), [data.people]);
+  const already = useMemo(() => idsIn(data, area), [data, area]);
+  const filled = rows.filter(isFilled);
+
+  /** Siempre queda una fila libre al final */
+  const update = (list: Row[]) => setRows(isFilled(list[list.length - 1] ?? blankRow()) || !list.length ? [...list, blankRow()] : list);
+  const setRow = (i: number, v: Partial<Row>) => update(rows.map((r, j) => (j === i ? { ...r, ...v } : r)));
+  const focusCell = (row: number, col: number) => table.current?.querySelector<HTMLInputElement>(`[data-cell="${row}-${col}"]`)?.focus();
+
+  const paste = (e: ClipboardEvent, row: number, col: number) => {
+    const lines = e.clipboardData.getData('text/plain').replace(/\r/g, '').replace(/\n+$/, '').split('\n').map((l) => l.split('\t'));
+    if (lines.length === 1 && lines[0].length === 1) return; // un solo dato: se pega normal
+    e.preventDefault();
+    if (/^(nombres?|nombre completo|apellidos y nombres|nombres y apellidos)$/.test(norm(lines[0][0].trim()))) lines.shift();
+    const next = [...rows];
+    lines
+      .filter((l) => l.some((c) => c.trim()))
+      .forEach((cells, k) => {
+        const r = { ...(next[row + k] ?? blankRow()) };
+        cells.forEach((c, m) => {
+          const key = CELLS[col + m];
+          if (!key) return;
+          r[key] = c.trim();
+          if (key === 'name') r.person_id = null;
+        });
+        next[row + k] = r;
+      });
+    update(next);
+  };
+
+  const save = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!filled.length) return toast('Escribe al menos una persona', 'error');
+    const bad = rows.findIndex((r) => isFilled(r) && (!r.name.trim() || (!r.person_id && !r.position.trim())));
+    if (bad >= 0) {
+      const col = rows[bad].name.trim() ? 1 : 0;
+      focusCell(bad, col);
+      return toast(`Fila ${bad + 1}: falta el ${col ? 'cargo' : 'nombre'}`, 'error');
+    }
+    setBusy(true);
+    try {
+      const r = await api<{ added: number }>('/people/batch', { method: 'POST', body: { area_id: area, people: filled } });
+      onAddAnother(added(r.added, areaById.get(area)?.name), area, 'many');
+    } catch (err) {
+      toast((err as Error).message, 'error');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const cancel = async () => {
+    if (
+      filled.length &&
+      !(await confirm({ title: '¿Salir sin guardar?', message: `Se perderá lo que escribiste (${filled.length === 1 ? '1 persona' : `${filled.length} personas`}).`, confirmText: 'Salir', danger: true }))
+    )
+      return;
+    onCancel();
+  };
+
+  return (
+    <form onSubmit={save}>
+      <AreaSelect data={data} value={area} onChange={setArea} />
+      <p className="hint many-hint">
+        Una fila por persona. También puedes copiar las celdas en Excel (Nombre, Cargo, Teléfono, Correo) y pegarlas en la primera fila.
+      </p>
+      <div className="many" ref={table}>
+        <div className="many-row many-head" aria-hidden="true">
+          <span />
+          <span>Nombre *</span>
+          <span>Cargo *</span>
+          <span>Teléfono</span>
+          <span>Correo</span>
+          <span>Responsable</span>
+        </div>
+        {rows.map((r, i) => {
+          const same = r.name.trim() ? byName.get(norm(r.name.trim())) : undefined;
+          return (
+            <div key={i}>
+              <div className="many-row">
+                <span className="many-n">{i + 1}</span>
+                {CELLS.map((k, c) => (
+                  <input
+                    key={k}
+                    data-cell={`${i}-${c}`}
+                    aria-label={`${CELL_LABEL[k]}, fila ${i + 1}`}
+                    placeholder={r.person_id && k === 'position' ? same?.position : CELL_LABEL[k]}
+                    value={r.person_id && c > 1 ? (same?.[k] ?? '') : r[k]}
+                    disabled={!!r.person_id && c > 1}
+                    autoFocus={i === 0 && c === 0}
+                    type={k === 'email' ? 'email' : 'text'}
+                    inputMode={k === 'phone' ? 'tel' : undefined}
+                    onChange={(e) => setRow(i, { [k]: e.target.value, ...(k === 'name' && { person_id: null }) })}
+                    onPaste={(e) => paste(e, i, c)}
+                    onKeyDown={(e) => {
+                      if (e.key !== 'Enter') return;
+                      e.preventDefault(); // Enter baja a la fila siguiente, no guarda
+                      focusCell(i + 1, c);
+                    }}
+                  />
+                ))}
+                <HeadSelect none={window.innerWidth <= 900 ? 'No es responsable' : 'No'} value={r} onChange={(v) => setRow(i, v)} />
+                <button type="button" className="icon-btn" disabled={!isFilled(r)} onClick={() => update(rows.filter((_, j) => j !== i))} aria-label={`Quitar fila ${i + 1}`} title="Quitar fila">
+                  <X size={16} />
+                </button>
+              </div>
+              {same && (
+                <p className="many-same">
+                  {already.has(same.id) ? (
+                    'Ya hay alguien con ese nombre en esta área.'
+                  ) : r.person_id ? (
+                    <>
+                      Se agregará la misma persona de {areaById.get(same.area_id)?.name}.{' '}
+                      <button type="button" className="link" onClick={() => setRow(i, { person_id: null })}>
+                        No es la misma
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      Ya está registrada en {areaById.get(same.area_id)?.name}.{' '}
+                      <button type="button" className="link" onClick={() => setRow(i, { person_id: same.id })}>
+                        Es la misma persona
+                      </button>
+                    </>
+                  )}
+                </p>
+              )}
+            </div>
+          );
+        })}
+      </div>
+      <div className="editor-actions">
+        <span className="grow" />
+        <button type="button" className="btn ghost" onClick={cancel}>
+          <X size={17} /> Cerrar
+        </button>
+        <button className="btn primary" disabled={busy || !filled.length}>
+          {busy ? <Loader2 className="spin" size={17} /> : <Save size={17} />}{' '}
+          {filled.length > 1 ? `Guardar ${filled.length} personas` : 'Guardar'}
+        </button>
+      </div>
+    </form>
+  );
+}
+
+type Picked = { person: Person; position: string; is_head: boolean; head_title: HeadTitle };
+
+/** Agrega a un área a personas que ya están registradas en otra, sin duplicar sus datos. */
+function ExistingPersonForm({
+  data,
+  area,
+  setArea,
+  onAddAnother,
+  onCancel,
+}: {
+  data: OrgData;
+  area: number;
+  setArea: (id: number) => void;
+  onAddAnother: AddAnother;
   onCancel: () => void;
 }) {
   const { toast } = useUi();
-  const [area, setArea] = useState(areaId);
   const [q, setQ] = useState('');
-  const [person, setPerson] = useState<Person | null>(null);
-  const [f, setF] = useState({ position: '', is_head: false, head_title: 'jefe' as HeadTitle });
+  const [picks, setPicks] = useState<Picked[]>([]);
   const [busy, setBusy] = useState(false);
-  const options = useMemo(() => areaOptions(data.areas), [data.areas]);
   const areaById = useMemo(() => new Map(data.areas.map((a) => [a.id, a])), [data.areas]);
-  const already = useMemo(
-    () => new Set([...data.people.filter((p) => p.area_id === area).map((p) => p.id), ...(data.placements ?? []).filter((x) => x.area_id === area).map((x) => x.person_id)]),
-    [data, area],
-  );
+  const already = useMemo(() => idsIn(data, area), [data, area]);
   const matches = useMemo(() => {
     const words = norm(q.trim()).split(/\s+/);
     return data.people
@@ -268,15 +460,18 @@ function ExistingPersonForm({
       })
       .sort((a, b) => a.name.localeCompare(b.name));
   }, [q, data.people, areaById]);
+  const chosen = new Set(picks.map((x) => x.person.id));
+  const remove = (id: number) => setPicks((l) => l.filter((x) => x.person.id !== id));
+  const setPick = (id: number, v: Partial<Picked>) => setPicks((l) => l.map((x) => (x.person.id === id ? { ...x, ...v } : x)));
 
-  const submit = async (another: boolean) => {
-    if (!person || already.has(person.id)) return;
+  const save = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!picks.length) return;
     setBusy(true);
     try {
-      await api(`/people/${person.id}/areas`, { method: 'POST', body: { area_id: area, ...f } });
-      const msg = `${person.name} ahora también está en ${areaById.get(area)?.name}`;
-      if (another) onAddAnother(msg, area);
-      else onDone(msg);
+      const people = picks.map(({ person, ...x }) => ({ ...x, person_id: person.id, name: person.name }));
+      const r = await api<{ added: number }>('/people/batch', { method: 'POST', body: { area_id: area, people } });
+      onAddAnother(added(r.added, areaById.get(area)?.name), area, 'existing');
     } catch (err) {
       toast((err as Error).message, 'error');
     } finally {
@@ -285,90 +480,84 @@ function ExistingPersonForm({
   };
 
   return (
-    <form
-      onSubmit={(e) => {
-        e.preventDefault();
-        submit(false);
-      }}
-    >
-      <label className="field">
-        <span>¿A qué área la agregas? *</span>
-        <select value={area} onChange={(e) => setArea(Number(e.target.value))}>
-          {options.map(({ area: a, depth }) => (
-            <option key={a.id} value={a.id}>
-              {indent(depth) + a.name}
-            </option>
-          ))}
-        </select>
-      </label>
+    <form onSubmit={save}>
+      <AreaSelect
+        data={data}
+        value={area}
+        onChange={(id) => {
+          setArea(id);
+          const there = idsIn(data, id);
+          setPicks((l) => l.filter((x) => !there.has(x.person.id)));
+        }}
+      />
 
-      {person ? (
-        <>
-          <div className="picked">
-            <Avatar name={person.name} color={areaById.get(person.area_id)?.color ?? '#64748b'} size={38} />
-            <span className="pick-text">
-              <strong>{person.name}</strong>
-              <small>
-                {person.position} · {areaById.get(person.area_id)?.name}
-              </small>
-            </span>
-            <button type="button" className="btn ghost" onClick={() => setPerson(null)}>
-              Cambiar
-            </button>
-          </div>
-          {already.has(person.id) && <p className="pick-warn">Esta persona ya está en el área elegida.</p>}
-          <div className="grid-2">
-            <label className="field">
-              <span>Cargo en esta área</span>
-              <input value={f.position} onChange={(e) => setF({ ...f, position: e.target.value })} placeholder={person.position} autoFocus />
-              <small className="hint">Si lo dejas vacío, se muestra su cargo principal.</small>
-            </label>
-            <label className="field">
-              <span>¿Es responsable de esta área?</span>
-              <HeadSelect value={f} onChange={(v) => setF({ ...f, ...v })} />
-            </label>
-          </div>
-        </>
-      ) : (
-        <>
-          <label className="field pick-search">
-            <span>Busca a la persona *</span>
-            <span className="pick-input">
-              <Search size={16} />
+      {picks.length > 0 && (
+        <div className="places">
+          <span className="field-label">{picks.length === 1 ? '1 persona elegida' : `${picks.length} personas elegidas`}</span>
+          {picks.map((x) => (
+            <div className="place-row" key={x.person.id}>
+              <span className="pick-text">
+                <strong>{x.person.name}</strong>
+                <small>{areaById.get(x.person.area_id)?.name}</small>
+              </span>
               <input
-                value={q}
-                onChange={(e) => setQ(e.target.value)}
+                aria-label={`Cargo de ${x.person.name} en esta área`}
+                value={x.position}
+                onChange={(e) => setPick(x.person.id, { position: e.target.value })}
                 onKeyDown={(e) => e.key === 'Enter' && e.preventDefault()}
-                placeholder="Nombre, cargo, correo o área…"
-                autoFocus
+                placeholder={x.person.position || 'Cargo en esta área'}
               />
-            </span>
-          </label>
-          <div className="pick-list">
-            {matches.length === 0 && <p className="muted">Nadie coincide. Si no está registrada, usa “Persona nueva”.</p>}
-            {matches.map((p) => (
-              <button key={p.id} type="button" className="mini-person" disabled={already.has(p.id)} onClick={() => setPerson(p)}>
-                <Avatar name={p.name} color={areaById.get(p.area_id)?.color ?? '#64748b'} size={30} />
-                <span>
-                  <strong>{p.name}</strong>
-                  <small>{already.has(p.id) ? 'Ya está en esta área' : `${p.position} · ${areaById.get(p.area_id)?.name ?? ''}`}</small>
-                </span>
+              <HeadSelect value={x} onChange={(v) => setPick(x.person.id, v)} />
+              <button type="button" className="icon-btn" onClick={() => remove(x.person.id)} aria-label={`Quitar a ${x.person.name}`} title="Quitar">
+                <X size={17} />
               </button>
-            ))}
-          </div>
-        </>
+            </div>
+          ))}
+          <small className="hint">Escribe el cargo que tiene en esta área. Si lo dejas vacío, se muestra su cargo principal.</small>
+        </div>
       )}
+
+      <label className="field pick-search">
+        <span>Busca y elige a una o varias personas *</span>
+        <span className="pick-input">
+          <Search size={16} />
+          <input
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            onKeyDown={(e) => e.key === 'Enter' && e.preventDefault()}
+            placeholder="Nombre, cargo, correo o área…"
+            autoFocus
+          />
+        </span>
+      </label>
+      <div className="pick-list">
+        {matches.length === 0 && <p className="muted">Nadie coincide. Si no está registrada, usa “Persona nueva”.</p>}
+        {matches.map((p) => (
+          <button
+            key={p.id}
+            type="button"
+            className={`mini-person ${chosen.has(p.id) ? 'on' : ''}`}
+            aria-pressed={chosen.has(p.id)}
+            disabled={already.has(p.id)}
+            onClick={() => (chosen.has(p.id) ? remove(p.id) : setPicks((l) => [...l, { person: p, position: '', is_head: false, head_title: 'jefe' }]))}
+          >
+            <Avatar name={p.name} color={areaById.get(p.area_id)?.color ?? '#64748b'} size={30} />
+            <span>
+              <strong>{p.name}</strong>
+              <small>{already.has(p.id) ? 'Ya está en esta área' : `${p.position} · ${areaById.get(p.area_id)?.name ?? ''}`}</small>
+            </span>
+            {chosen.has(p.id) && <Check className="pick-check" size={18} />}
+          </button>
+        ))}
+      </div>
 
       <div className="editor-actions">
         <span className="grow" />
         <button type="button" className="btn ghost" onClick={onCancel}>
-          <X size={17} /> Cancelar
+          <X size={17} /> Cerrar
         </button>
-        <button type="button" className="btn soft" disabled={busy || !person || already.has(person.id)} onClick={() => submit(true)}>
-          <UserPlus size={17} /> Guardar y agregar otra
-        </button>
-        <button className="btn primary" disabled={busy || !person || already.has(person.id)}>
-          {busy ? <Loader2 className="spin" size={17} /> : <Save size={17} />} Agregar al área
+        <button className="btn primary" disabled={busy || !picks.length}>
+          {busy ? <Loader2 className="spin" size={17} /> : <Save size={17} />} {picks.length > 1 ? `Agregar ${picks.length} personas` : 'Agregar al área'}
         </button>
       </div>
     </form>
@@ -379,6 +568,7 @@ export function PersonForm({
   data,
   item,
   areaId,
+  mode: initialMode = 'new',
   onDone,
   onAddAnother,
   onCancel,
@@ -387,7 +577,8 @@ export function PersonForm({
   item?: Person;
   areaId?: number;
   onDone: (msg: string) => void;
-  onAddAnother: (msg: string, areaId: number) => void;
+  mode?: PersonMode;
+  onAddAnother: AddAnother;
   onCancel: () => void;
 }) {
   const { toast, confirm } = useUi();
@@ -402,7 +593,8 @@ export function PersonForm({
     email: item?.email ?? '',
     sort_order: item?.sort_order ?? 0,
   });
-  const [existing, setExisting] = useState(false);
+  const [mode, setMode] = useState<PersonMode>(initialMode);
+  const [rows, setRows] = useState<Row[]>(() => Array.from({ length: 5 }, blankRow));
   const [places, setPlaces] = useState<Place[]>(() =>
     (data.placements ?? [])
       .filter((x) => x.person_id === item?.id)
@@ -437,7 +629,7 @@ export function PersonForm({
       if (item) await api(`/people/${item.id}`, { method: 'PUT', body });
       else await api('/people', { method: 'POST', body });
       const msg = item ? 'Datos actualizados' : `${f.name} agregado(a)`;
-      if (another) onAddAnother(msg, f.area_id);
+      if (another) onAddAnother(msg, f.area_id, 'new');
       else onDone(msg);
     } catch (err) {
       toast((err as Error).message, 'error');
@@ -473,31 +665,36 @@ export function PersonForm({
     );
   }
 
-  const modeSwitch = !item && data.people.length > 0 && (
-    <div className="seg person-mode" role="radiogroup" aria-label="Qué persona agregar">
-      <button type="button" role="radio" aria-checked={!existing} className={existing ? '' : 'on'} onClick={() => setExisting(false)}>
-        Persona nueva
-      </button>
-      <button type="button" role="radio" aria-checked={existing} className={existing ? 'on' : ''} onClick={() => setExisting(true)}>
-        Ya está registrada
-      </button>
+  const MODES: { value: PersonMode; label: string }[] = [
+    { value: 'new', label: 'Una persona' },
+    { value: 'many', label: 'Varias a la vez' },
+    { value: 'existing', label: 'Ya están registradas' },
+  ];
+  const modeSwitch = !item && (
+    <div className="seg person-mode" role="radiogroup" aria-label="Cómo agregar personas">
+      {MODES.filter((m) => m.value !== 'existing' || data.people.length > 0).map((m) => (
+        <button key={m.value} type="button" role="radio" aria-checked={mode === m.value} className={mode === m.value ? 'on' : ''} onClick={() => setMode(m.value)}>
+          {m.label}
+        </button>
+      ))}
     </div>
   );
 
-  if (existing) {
+  if (!item && mode !== 'new') {
+    const shared = { data, area: f.area_id, setArea: (id: number) => setF({ ...f, area_id: id, reports_to: null }), onAddAnother, onCancel };
     return (
-      <div className="editor-card">
+      <div className={`editor-card ${mode === 'many' ? 'wide' : ''}`}>
         <div className="editor-title">
           <span className="editor-icon" style={{ background: areaColor }}>
             <UserPlus size={20} />
           </span>
           <div>
-            <h2>Agregar a otra área</h2>
-            <p>Alguien que ya está en el organigrama y también trabaja en otra área.</p>
+            <h2>{mode === 'many' ? 'Agregar varias personas' : 'Agregar a otra área'}</h2>
+            <p>{mode === 'many' ? 'Escríbelas todas y guárdalas de una sola vez.' : 'Personas que ya están en el organigrama y también trabajan en otra área.'}</p>
           </div>
         </div>
         {modeSwitch}
-        <ExistingPersonForm data={data} areaId={f.area_id} onDone={onDone} onAddAnother={onAddAnother} onCancel={onCancel} />
+        {mode === 'many' ? <ManyPeopleForm {...shared} rows={rows} setRows={setRows} /> : <ExistingPersonForm {...shared} />}
       </div>
     );
   }
@@ -507,7 +704,7 @@ export function PersonForm({
       className="editor-card"
       onSubmit={(e) => {
         e.preventDefault();
-        submit(false);
+        submit(!item); // al agregar, el formulario queda abierto para la siguiente
       }}
     >
       <div className="editor-title">
@@ -649,15 +846,15 @@ export function PersonForm({
         )}
         <span className="grow" />
         <button type="button" className="btn ghost" onClick={onCancel}>
-          <X size={17} /> Cancelar
+          <X size={17} /> {item ? 'Cancelar' : 'Cerrar'}
         </button>
         {!item && (
-          <button type="button" className="btn soft" disabled={busy} onClick={(e) => (e.currentTarget.form?.reportValidity() ? submit(true) : null)}>
-            <UserPlus size={17} /> Guardar y agregar otra
+          <button type="button" className="btn soft" disabled={busy} onClick={(e) => (e.currentTarget.form?.reportValidity() ? submit(false) : null)}>
+            Guardar y cerrar
           </button>
         )}
         <button className="btn primary" disabled={busy}>
-          {busy ? <Loader2 className="spin" size={17} /> : <Save size={17} />} {item ? 'Guardar cambios' : 'Guardar'}
+          {busy ? <Loader2 className="spin" size={17} /> : item ? <Save size={17} /> : <UserPlus size={17} />} {item ? 'Guardar cambios' : 'Guardar y agregar otra'}
         </button>
       </div>
     </form>

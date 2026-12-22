@@ -49,11 +49,15 @@ También se puede cargar desde la consola con `npm run seed:demo` (o `npm run se
 
 **Ajustes → Limpiar organigrama → Vaciar todo** elimina todas las áreas y personas, incluidas las tuyas y las de ejemplo ocultas. Los usuarios y ajustes se mantienen. Importar un Excel en modo «Reemplazar» también borra todo.
 
+## Agregar varias personas a la vez
+
+En **Agregar → Persona** (o con el botón de persona de un área en el árbol), elige **Varias a la vez**: una fila por persona y se guardan todas juntas. También se pueden pegar celdas copiadas de Excel (Nombre, Cargo, Teléfono, Correo). El formulario queda abierto para seguir agregando.
+
 ## Una persona en varias áreas
 
 Cada persona se registra una vez y puede aparecer en varias áreas con un cargo distinto en cada una (y como responsable, si corresponde). Su teléfono y correo son los mismos en todas, y en los totales se cuenta una sola vez.
 
-- Al agregar una persona en un área, elige **Ya está registrada** y búscala.
+- Al agregar una persona en un área, elige **Ya están registradas** y marca a una o varias.
 - O al editarla, usa **También está en → Agregar a otra área**.
 - En Excel, pon una fila por cada área. La primera es su área principal.
 

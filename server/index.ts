@@ -314,6 +314,48 @@ app.post('/api/people/:id/areas', requireAdmin, (req, res) => {
   res.status(201).json({ id });
 });
 
+/**
+ * Agrega varias personas a un área de una sola vez: nuevas, o ya registradas (person_id).
+ * Si una fila tiene un error no se guarda ninguna.
+ */
+app.post('/api/people/batch', requireAdmin, (req, res) => {
+  const area_id = optId(req.body?.area_id);
+  if (area_id == null || !exists('areas', area_id)) throw new HttpError(400, 'Selecciona un área válida');
+  const list = req.body?.people;
+  if (!Array.isArray(list) || !list.length) throw new HttpError(400, 'Agrega al menos una persona');
+  if (list.length > 500) throw new HttpError(400, 'Son demasiadas personas a la vez (máximo 500). Usa la pestaña Excel.');
+  const added = tx(() => {
+    // Quedan después de las que ya estaban, en el orden en que se escribieron
+    let { n: order } = db
+      .prepare('SELECT MAX(COALESCE((SELECT MAX(sort_order) FROM people WHERE area_id = ?1), 0), COALESCE((SELECT MAX(sort_order) FROM person_areas WHERE area_id = ?1), 0)) AS n')
+      .get(area_id) as { n: number };
+    list.forEach((row, i) => {
+      try {
+        order++;
+        const id = optId(row?.person_id);
+        if (id == null) {
+          const p = personInput({ ...row, area_id, reports_to: null, sort_order: order });
+          db.prepare(
+            `INSERT INTO people (area_id, name, position, phone, extension, email, is_head, head_title, sort_order)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          ).run(p.area_id, p.name, p.position, p.phone, p.extension, p.email, p.is_head, p.head_title, p.sort_order);
+          return;
+        }
+        const person = db.prepare('SELECT area_id FROM people WHERE id = ?').get(id) as { area_id: number } | undefined;
+        if (!person) throw new HttpError(404, 'La persona no existe');
+        const x = placementInput({ ...row, area_id }, person.area_id);
+        if (db.prepare('SELECT 1 FROM person_areas WHERE person_id = ? AND area_id = ?').get(id, area_id)) throw new HttpError(400, 'Esa persona ya está en esa área');
+        insertPlacement(id, x, order);
+      } catch (e) {
+        if (e instanceof HttpError) throw new HttpError(e.status, `${text(row?.name, 120) || `Persona ${i + 1}`}: ${e.message}`);
+        throw e;
+      }
+    });
+    return list.length;
+  });
+  res.status(201).json({ added });
+});
+
 app.post('/api/people', requireAdmin, (req, res) => {
   const p = personInput(req.body);
   const places = placementsInput(req.body, p.area_id);

@@ -670,3 +670,23 @@ body, .topbar, .tree-pane, .editor-pane, .panel-card, .detail-panel, .person-car
 @media (max-width: 700px) { .place-row { grid-template-columns: 1fr auto; } .place-row select, .place-row input { grid-column: 1; } .place-row .icon-btn { grid-column: 2; grid-row: 1; } }
 
 .mini-list .mini-person { flex: none; }
+/* Agregar varias personas a la vez */
+.editor-card.wide { max-width: 1080px; }
+.many-hint { margin: -4px 0 12px; }
+.many { display: flex; flex-direction: column; gap: 6px; margin-bottom: 8px; }
+.many-row { display: grid; grid-template-columns: 22px 1.6fr 1.4fr 0.9fr 1.5fr 1fr 34px; gap: 6px; align-items: center; }
+.many-head { font-size: 12px; font-weight: 700; color: var(--muted); }
+.many-n { font-size: 12px; color: var(--muted); text-align: right; font-variant-numeric: tabular-nums; }
+.many-row input, .many-row select { min-width: 0; width: 100%; height: 40px; padding: 0 10px; border: 1px solid var(--line-2); border-radius: 9px; background: var(--surface); color: var(--ink); font-size: 14px; outline: none; }
+.many-row input:focus, .many-row select:focus { border-color: var(--brand); }
+.many-row input:disabled { background: var(--surface-2); color: var(--muted); }
+.many-row .icon-btn:disabled { visibility: hidden; }
+.many-same { margin: 3px 0 4px 28px; font-size: 12.5px; color: var(--muted); }
+.mini-person.on { border-color: var(--brand); background: var(--brand-soft); }
+.mini-person .pick-check { margin-left: auto; flex: none; color: var(--brand); }
+@media (max-width: 900px) {
+  .many-head { display: none; }
+  .many-row { grid-template-columns: 22px 1fr 1fr 34px; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
+  .many-row input, .many-row select { grid-column: 2 / 4; }
+  .many-row .icon-btn { grid-column: 4; grid-row: 1; }
+}

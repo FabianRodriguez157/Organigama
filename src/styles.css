@@ -666,13 +666,4 @@ body, .topbar, .tree-pane, .editor-pane, .panel-card, .detail-panel, .person-car
 .pick-warn { color: var(--danger); font-size: 13px; margin: -6px 0 14px; }
 @media (max-width: 700px) { .place-row { grid-template-columns: 1fr auto; } .place-row select, .place-row input { grid-column: 1; } .place-row .icon-btn { grid-column: 2; grid-row: 1; } }
 
-/* Áreas y cargos en la ficha de una persona */
-.person-card.wide { width: min(620px, 100%); }
-.area-list { display: grid; grid-template-columns: 1fr; gap: 6px; }
-.wide .area-list { grid-template-columns: 1fr 1fr; }
-.area-list.nested .mini-person:not(.sub) { grid-column: 1 / -1; background: var(--soft); }
-.area-list.nested .mini-person:not(.sub):not(:first-child) { margin-top: 8px; }
-@media (max-width: 600px) { .wide .area-list { grid-template-columns: 1fr; } }
 .mini-list .mini-person { flex: none; }
-.role-list { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
-.role-list li { font-size: 13px; padding: 5px 11px; border-radius: 10px; background: var(--soft); color: var(--ink-2); }

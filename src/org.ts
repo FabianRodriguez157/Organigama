@@ -56,60 +56,7 @@ export function indexOrg(data: OrgData) {
 
   const headOf = (areaId: number) => peopleByArea.get(areaId)?.find((p) => p.is_head);
 
-  /** Jefe directo: el indicado en "reporta a" o, si no hay, el jefe de su área. */
-  const managerOf = (p: Person): Person | undefined => {
-    // (si esa persona es del ejemplo y está oculta, se usa el responsable del área)
-    const boss = p.reports_to != null ? personById.get(p.reports_to) : undefined;
-    if (boss) return boss;
-    // Un jefe sin "reporta a" depende del jefe del área superior
-    let areaId: number | null = p.is_head ? (areaById.get(p.area_id)?.parent_id ?? null) : p.area_id;
-    const seen = new Set<number>();
-    while (areaId != null && !seen.has(areaId)) {
-      seen.add(areaId);
-      const head = headOf(areaId);
-      if (head && head.id !== p.id) return head;
-      areaId = areaById.get(areaId)?.parent_id ?? null;
-    }
-    return undefined;
-  };
-  const teamOf = (p: Person) => {
-    const team = new Map<number, Person>();
-    for (const x of appearances) if (x.id !== p.id && !team.has(x.id) && managerOf(x)?.id === p.id) team.set(x.id, x);
-    return [...team.values()];
-  };
-
-  /**
-   * Áreas a cargo de una persona: las que dependen del área que dirige. Si una de ellas
-   * no tiene responsable (o es la misma persona), se incluyen también las que cuelgan de ella
-   * (un solo nivel más). Los grupos en fila aparte van al final.
-   */
-  const areasUnder = (p: Person): { area: Area; depth: number; head?: Person }[] => {
-    const out: { area: Area; depth: number; head?: Person }[] = [];
-    const own = appearances.filter((x) => x.id === p.id && x.is_head && headOf(x.area_id)?.id === p.id).map((x) => x.area_id);
-    const seen = new Set<number>();
-    const walk = (parent: number, depth: number) => {
-      const kids = (childAreas.get(parent) ?? []).slice().sort((a, b) => Number(!!a.aside) - Number(!!b.aside) || a.sort_order - b.sort_order || a.name.localeCompare(b.name));
-      for (const area of kids) {
-        if (seen.has(area.id)) continue;
-        seen.add(area.id);
-        const head = headOf(area.id);
-        out.push({ area, depth, head });
-        if (depth === 0 && (!head || head.id === p.id)) walk(area.id, depth + 1);
-      }
-    };
-    own.sort((a, b) => ancestors(a).length - ancestors(b).length);
-    for (const id of own) if (!seen.has(id)) walk(id, 0);
-    // Responsables que le reportan directamente aunque su área esté en otra rama
-    for (const t of teamOf(p)) {
-      const area = areaById.get(t.area_id);
-      if (!t.is_head || !area || seen.has(area.id) || own.includes(area.id)) continue;
-      seen.add(area.id);
-      out.push({ area, depth: 0, head: t });
-    }
-    return out;
-  };
-
-  return { areasUnder, areaById, personById, appearances, appearancesOf, peopleByArea, childAreas, total, ancestors, headOf, managerOf, teamOf };
+  return { areaById, personById, appearances, appearancesOf, peopleByArea, childAreas, total, ancestors, headOf };
 }
 
 export type OrgIndex = ReturnType<typeof indexOrg>;

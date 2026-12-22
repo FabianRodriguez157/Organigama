@@ -25,22 +25,25 @@ export type LNode = {
   cols: number;
 };
 
-/** Bloque que engloba un área grande con todo lo que contiene (vista de lejos). */
-export type Region = {
+export type Box = { x: number; y: number; w: number; h: number };
+
+/** Bloque que representa un área grande en la vista de lejos. */
+export type Region = Box & {
   area: Area;
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-  /** true = tarjeta suelta por encima de los bloques (ej. Directorio): su nombre va al costado */
-  side: boolean;
+  /** trunk = por encima de donde se abre el organigrama (ej. Directorio); row = fila aparte; main = área grande */
+  kind: 'trunk' | 'row' | 'main';
+  /** Dónde está de verdad en el mapa, para acercarse a ella */
+  target: Box;
+  /** Sus tarjetas, para el mini esquema de fondo */
+  mini: { x: number; y: number }[];
   lines: string[];
   size: number; // tamaño del título, en píxeles del mapa
-  sub: boolean; // hay sitio para mostrar cuántas personas tiene
 };
 
 export type Layout = {
   regions: Region[];
+  /** Líneas que unen los bloques en la vista de lejos */
+  regionEdges: string[];
   nodes: LNode[];
   /** Títulos de las filas aparte */
   labels: LNode[];
@@ -50,7 +53,10 @@ export type Layout = {
   byId: Map<number, LNode>;
 };
 
-const PAD = 12; // margen de cada bloque alrededor de sus tarjetas
+const PAD = 12; // margen alrededor de las tarjetas de un área grande
+const TILE_GAP = 60; // separación entre bloques en la vista de lejos
+const TILE_VGAP = 110;
+const BAND_H = 290; // alto de los bloques de arriba (Directorio, filas aparte)
 
 /** Reparte el título en las líneas que permiten la letra más grande dentro de w × h. */
 function fitTitle(name: string, w: number, h: number) {
@@ -80,44 +86,59 @@ function fitTitle(name: string, w: number, h: number) {
 }
 
 /**
- * Bloques para la vista de lejos: se baja desde la raíz mientras haya una sola rama
- * y, donde el organigrama se abre, cada rama (y cada fila aparte) es un bloque.
+ * Vista de lejos: se baja desde la raíz mientras haya una sola rama y, donde el
+ * organigrama se abre, cada rama es un bloque. Los bloques tienen todos el mismo
+ * tamaño, sin importar cuántas subáreas tenga cada uno.
  */
-function buildRegions(roots: LNode[]): Region[] {
-  const blocks: LNode[] = [];
-  const trunk: LNode[] = [];
-  let level = roots;
-  while (level.length === 1 && level[0].children.length + level[0].rows.length > 0) {
-    trunk.push(level[0]);
-    blocks.push(...level[0].rows);
-    level = level[0].children;
+function buildRegions(roots: LNode[], width: number): Pick<Layout, 'regions' | 'regionEdges'> {
+  const top: { n: LNode; kind: 'trunk' | 'row' }[] = [];
+  let main = roots;
+  while (main.length === 1 && main[0].children.length + main[0].rows.length > 0) {
+    top.push({ n: main[0], kind: 'trunk' }, ...main[0].rows.map((n) => ({ n, kind: 'row' as const })));
+    main = main[0].children;
   }
-  blocks.push(...level);
-  if (blocks.length < 2) return [];
+  if (main.length + top.filter((t) => t.kind === 'row').length < 2) return { regions: [], regionEdges: [] };
 
-  const region = (n: LNode): Region => {
-    let [x1, y1, x2, y2] = [Infinity, Infinity, -Infinity, -Infinity];
-    const grow = (c: LNode) => {
-      const label = labelsOnly.has(c);
-      x1 = Math.min(x1, label ? Infinity : c.x);
-      y1 = Math.min(y1, c.y);
-      x2 = Math.max(x2, label ? -Infinity : c.x + NW);
-      y2 = Math.max(y2, c.y + (label ? LABEL_H : NH));
-      c.rows.forEach((r) => {
-        labelsOnly.add(r);
-        grow(r);
-      });
-      c.children.forEach(grow);
+  const make = (n: LNode, kind: Region['kind'], box: Box): Region => {
+    const mini: LNode[] = [];
+    const add = (c: LNode, self = true) => {
+      if (self) mini.push(c);
+      c.rows.forEach((r) => add(r, false));
+      c.children.forEach((k) => add(k));
     };
-    const labelsOnly = new Set<LNode>(trunk.some((t) => t.rows.includes(n)) ? [n] : []);
-    grow(n);
-    const box = { x: x1 - PAD, y: y1 - PAD, w: x2 - x1 + PAD * 2, h: y2 - y1 + PAD * 2 };
-    const t = fitTitle(n.area.name, box.w, box.h);
-    const sub = t.size >= 100 && box.h * 0.9 > t.size * (t.lines.length * 1.1 + 0.75) && box.w * 0.9 > t.size * 0.42 * 12 * 0.55;
-    return { area: n.area, ...box, side: false, ...t, sub };
+    if (kind === 'trunk') mini.push(n);
+    else add(n, kind === 'main');
+    const x = Math.min(...mini.map((c) => c.x)) - PAD;
+    const y = Math.min(...mini.map((c) => c.y)) - PAD;
+    const target = { x, y, w: Math.max(...mini.map((c) => c.x)) + NW + PAD - x, h: Math.max(...mini.map((c) => c.y)) + NH + PAD - y };
+    return { area: n.area, kind, ...box, target, mini: kind === 'trunk' ? [] : mini.map((c) => ({ x: c.x, y: c.y })), ...fitTitle(n.area.name, box.w, box.h) };
   };
-  const side = (n: LNode): Region => ({ area: n.area, x: n.x, y: n.y, w: NW, h: NH, side: true, lines: [n.area.name], size: 96, sub: false });
-  return [...trunk.map(side), ...blocks.map(region)];
+
+  const count = Math.max(main.length, 1);
+  const w = Math.min((width - TILE_GAP * (count - 1)) / count, 2400);
+  const h = Math.min(Math.max(w * 0.62, 420), 1100);
+  const total = w * count + TILE_GAP * (count - 1);
+  const mid = width / 2;
+  const regions: Region[] = [];
+  let y = 0;
+  for (const t of top) {
+    const bw = Math.min(width, w * 2 + TILE_GAP);
+    regions.push(make(t.n, t.kind, { x: mid - bw / 2, y, w: bw, h: BAND_H }));
+    y += BAND_H + TILE_VGAP;
+  }
+  main.forEach((n, i) => regions.push(make(n, 'main', { x: mid - total / 2 + i * (w + TILE_GAP), y, w, h })));
+
+  // Misma letra para los bloques de arriba, y otra para las áreas grandes
+  for (const isMain of [false, true]) {
+    const same = regions.filter((r) => (r.kind === 'main') === isMain);
+    const size = Math.max(80, Math.min(...same.map((r) => r.size)));
+    same.forEach((r) => (r.size = size));
+  }
+  const regionEdges = regions
+    .filter((r) => top.length > 0 && r.kind === 'main')
+    .map((r) => elbow(mid, BAND_H, r.x + r.w / 2, r.y, r.y - TILE_VGAP / 2));
+  if (!main.length) regionEdges.push(`M${mid},${BAND_H} V${y - BAND_H - TILE_VGAP}`);
+  return { regions, regionEdges };
 }
 
 /** Codo con esquinas redondeadas entre (x1,y1) y (x2,y2) pasando por midY. */
@@ -278,7 +299,7 @@ export function layoutAreas(areas: Area[]): Layout {
   roots.forEach(collect);
 
   return {
-    regions: buildRegions(roots),
+    ...buildRegions(roots, Math.max(0, left - GX * 2)),
     nodes,
     labels,
     edges,

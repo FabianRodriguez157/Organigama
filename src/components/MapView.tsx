@@ -141,12 +141,42 @@ export default function MapView({
     apply();
   }, [layout, fitCam, apply]);
 
+  /** Acerca la cámara a un área grande hasta que se lean sus cuadros. */
+  const lockUntil = useRef(0); // mientras se acerca, la rueda no interrumpe
+  const zoomToRegion = useCallback(
+    (r: Region) => {
+      const vp = vpRef.current!;
+      const t = r.target;
+      const k = Math.min((vp.clientWidth - 80) / t.w, (vp.clientHeight - TOP_GAP - 80) / t.h);
+      lockUntil.current = performance.now() + 700;
+      animateTo(camFor(t, clamp(k, OVERVIEW_K + 0.04, 0.9)), 650);
+    },
+    [animateTo, camFor],
+  );
+  /**
+   * Los bloques de la vista de lejos no están en el mismo sitio que sus cuadros:
+   * si el zoom sale de esa vista sobre un bloque, se lleva la cámara a su área.
+   */
+  const leaveOverview = useCallback(
+    (nextK: number, x: number, y: number) => {
+      if (cam.current.k >= OVERVIEW_K || nextK < OVERVIEW_K) return false;
+      const el = document.elementFromPoint(x, y)?.closest<HTMLElement>('[data-region]');
+      const r = el && layoutRef.current.regions[Number(el.dataset.region)];
+      if (!r) return false;
+      zoomToRegion(r);
+      return true;
+    },
+    [zoomToRegion],
+  );
+
   const zoomBy = (factor: number) => {
     const vp = vpRef.current!;
     const c = cam.current;
     const k = clamp(c.k * factor, minK(), MAX_K);
     const mx = vp.clientWidth / 2;
     const my = vp.clientHeight / 2;
+    const box = vp.getBoundingClientRect();
+    if (leaveOverview(k, box.left + mx, box.top + my)) return;
     animateTo({ k, x: mx - (mx - c.x) * (k / c.k), y: my - (my - c.y) * (k / c.k) }, 280);
   };
 
@@ -177,6 +207,7 @@ export default function MapView({
     if (!vp) return;
     const onWheel = (e: WheelEvent) => {
       e.preventDefault();
+      if (performance.now() < lockUntil.current) return;
       stopAnim();
       const r = vp.getBoundingClientRect();
       const mx = e.clientX - r.left;
@@ -184,12 +215,13 @@ export default function MapView({
       const dy = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY;
       const c = cam.current;
       const k = clamp(c.k * Math.exp(-dy * (e.ctrlKey ? 0.01 : 0.0015)), minK(), MAX_K);
+      if (leaveOverview(k, e.clientX, e.clientY)) return;
       cam.current = { k, x: mx - (mx - c.x) * (k / c.k), y: my - (my - c.y) * (k / c.k) };
       apply();
     };
     vp.addEventListener('wheel', onWheel, { passive: false });
     return () => vp.removeEventListener('wheel', onWheel);
-  }, [apply, minK]);
+  }, [apply, minK, leaveOverview]);
 
   // Arrastrar para moverse
   const onPointerDown = (e: React.PointerEvent) => {
@@ -337,33 +369,35 @@ export default function MapView({
     </button>
   ));
 
-  /** Acerca la cámara a un bloque hasta que se lean sus áreas. */
-  const zoomToRegion = (r: Region) => {
-    const vp = vpRef.current!;
-    const k = Math.min((vp.clientWidth - 80) / r.w, (vp.clientHeight - TOP_GAP - 80) / r.h);
-    animateTo(camFor(r, clamp(k, OVERVIEW_K + 0.04, 0.9)), 650);
-  };
-  const regions = layout.regions.map((r) => {
+  const regions = layout.regions.map((r, i) => {
     const n = idx.total(r.area.id);
     return (
       <button
         key={r.area.id}
-        className={`region ${r.side ? 'side' : ''}`}
+        data-region={i}
+        className={`region ${r.kind}`}
         style={
           { left: r.x, top: r.y, width: r.w, height: r.h, '--c': r.area.color, '--fg': readableText(r.area.color), '--size': `${r.size}px` } as CSSProperties
         }
         onClick={() => {
           if (drag.current.moved) return;
-          if (r.side) openRef.current(r.area.id);
+          if (r.kind === 'trunk') openRef.current(r.area.id);
           else zoomToRegion(r);
         }}
-        title={r.side ? `Ver ${r.area.name}` : `Acercar a ${r.area.name}`}
+        title={r.kind === 'trunk' ? `Ver ${r.area.name}` : `Acercar a ${r.area.name}`}
       >
+        {r.mini.length > 1 && (
+          <svg className="region-mini" viewBox={`${r.target.x} ${r.target.y} ${r.target.w} ${r.target.h}`} aria-hidden="true">
+            {r.mini.map((m, j) => (
+              <rect key={j} x={m.x} y={m.y} width={NW} height={NH} rx={24} />
+            ))}
+          </svg>
+        )}
         <span className="region-title">
-          {r.lines.map((l, i) => (
-            <span key={i}>{l}{' '}</span>
+          {r.lines.map((l, j) => (
+            <span key={j}>{l}{' '}</span>
           ))}
-          {r.sub && n > 0 && <small>{n} {n === 1 ? 'persona' : 'personas'}</small>}
+          {r.kind === 'main' && n > 0 && <small>{n} {n === 1 ? 'persona' : 'personas'}</small>}
         </span>
       </button>
     );
@@ -418,6 +452,13 @@ export default function MapView({
                 <path key={i} d={e.d} style={e.color ? { stroke: e.color } : undefined} />
               ))}
             </svg>
+            {layout.regions.length > 0 && (
+              <svg className="region-edges" width={layout.width} height={layout.height} aria-hidden="true">
+                {layout.regionEdges.map((d, i) => (
+                  <path key={i} d={d} />
+                ))}
+              </svg>
+            )}
             {rowLabels}
             {cards}
             {regions}

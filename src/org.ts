@@ -40,6 +40,9 @@ export function indexOrg(data: OrgData) {
   };
   const total = (id: number) => membersOf(id).size;
 
+  /** ¿Se muestra cuántas personas hay? Un cuadro definido sin personas no muestra el 0. */
+  const showsPeople = (a: Area, n: number) => n > 0 || !a.no_people;
+
   const ancestors = (id: number) => {
     const out: Area[] = [];
     const seen = new Set<number>();
@@ -56,7 +59,7 @@ export function indexOrg(data: OrgData) {
 
   const headOf = (areaId: number) => peopleByArea.get(areaId)?.find((p) => p.is_head);
 
-  return { areaById, personById, appearances, appearancesOf, peopleByArea, childAreas, total, ancestors, headOf };
+  return { areaById, personById, appearances, appearancesOf, peopleByArea, childAreas, total, showsPeople, ancestors, headOf };
 }
 
 export type OrgIndex = ReturnType<typeof indexOrg>;

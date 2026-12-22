@@ -1,4 +1,4 @@
-import { db } from './db.ts';
+import { db, EMPTY_AREA } from './db.ts';
 import { visibleOrg } from './demo.ts';
 
 /** Una fila del Excel ya leída por el navegador (todos los valores como texto). */
@@ -10,6 +10,7 @@ export type ImportRow = {
   position: string;
   is_head: string;
   aside: string;
+  has_people: string;
   phone: string;
   extension: string;
   email: string;
@@ -73,6 +74,7 @@ export function runImport(rawRows: unknown, mode: 'merge' | 'replace', dryRun: b
     reports_to: str(r?.reports_to, 160),
     color: str(r?.color, 20),
     aside: str(r?.aside, 10),
+    has_people: str(r?.has_people, 10),
   })).filter((r) => Object.entries(r).some(([k, v]) => k !== 'row' && v));
   res.rowsRead = rows.length;
 
@@ -275,6 +277,22 @@ export function runImport(rawRows: unknown, mode: 'merge' | 'replace', dryRun: b
       if (r.email || !emailOf.has(id)) emailOf.set(id, key(r.email));
       index(id, r.name, r.email, areaId);
       imported.push({ id, r });
+    }
+
+    // Cuadros sin personas: una celda vacía no cambia lo que ya estaba
+    const setNoPeople = db.prepare('UPDATE areas SET no_people = ? WHERE id = ?');
+    const isEmpty = db.prepare(`SELECT 1 FROM areas WHERE id = ? AND ${EMPTY_AREA}`);
+    for (const r of rows) {
+      const v = key(r.has_people);
+      if (!v) continue;
+      const id = areaIds.get(key(r.area))!;
+      const none = ['no', 'n', '0', 'false', 'falso'].includes(v);
+      if (none && !isEmpty.get(id)) {
+        res.warnings.push(`Fila ${r.row}: “${r.area}” dice que no lleva personas, pero tiene personas registradas; se mostrarán.`);
+        continue;
+      }
+      setNoPeople.run(none ? 1 : 0, id);
+      touchedAreas.add(id);
     }
 
     // Jefe(s) por área

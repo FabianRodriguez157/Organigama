@@ -53,10 +53,13 @@ export function AreaForm({
     parent_id: item ? item.parent_id : (parentId ?? data.areas.find((a) => a.parent_id == null)?.id ?? null),
     sort_order: item?.sort_order ?? 0,
     aside: !!item?.aside,
+    no_people: !!item?.no_people,
   });
   const [busy, setBusy] = useState(false);
   const options = useMemo(() => areaOptions(data.areas, item?.id), [data.areas, item]);
-  const peopleIn = item ? data.people.filter((p) => p.area_id === item.id).length : 0;
+  const peopleIn = item
+    ? data.people.filter((p) => p.area_id === item.id).length + (data.placements ?? []).filter((x) => x.area_id === item.id).length
+    : 0;
   const subsIn = item ? data.areas.filter((a) => a.parent_id === item.id).length : 0;
 
   const save = async (e: FormEvent) => {
@@ -98,7 +101,7 @@ export function AreaForm({
         </span>
         <div>
           <h2>{item ? 'Editar área' : 'Nueva área'}</h2>
-          <p>{item ? `${peopleIn} personas · ${subsIn} subáreas` : 'Un departamento, gerencia o equipo que agrupa personas.'}</p>
+          <p>{item ? `${item.no_people && !peopleIn ? 'Sin personas' : `${peopleIn} ${peopleIn === 1 ? 'persona' : 'personas'}`} · ${subsIn} ${subsIn === 1 ? 'subárea' : 'subáreas'}` : 'Un departamento, gerencia o equipo que agrupa personas.'}</p>
         </div>
       </div>
 
@@ -121,6 +124,23 @@ export function AreaForm({
           ))}
         </select>
         <small className="hint">El área aparecerá en el mapa debajo del área que elijas.</small>
+      </label>
+
+      <label className="check">
+        <input
+          type="checkbox"
+          checked={peopleIn > 0 || !f.no_people}
+          disabled={peopleIn > 0}
+          onChange={(e) => setF({ ...f, no_people: !e.target.checked })}
+        />
+        <span>
+          Este cuadro lleva personas
+          <small>
+            {peopleIn > 0
+              ? 'Ya tiene personas registradas. Para dejarlo sin personas, primero muévelas o elimínalas.'
+              : 'Desmárcalo si solo es parte de la estructura: en el organigrama sale el nombre, sin «0 personas».'}
+          </small>
+        </span>
       </label>
 
       {f.parent_id != null && (

@@ -124,7 +124,10 @@ export default function SearchBox({
                     </span>
                     <span className="si-text">
                       <strong>{r.area.name}</strong>
-                      <small>Área · {idx.total(r.area.id)} personas</small>
+                      <small>
+                        Área
+                        {idx.showsPeople(r.area, idx.total(r.area.id)) && ` · ${idx.total(r.area.id)} ${idx.total(r.area.id) === 1 ? 'persona' : 'personas'}`}
+                      </small>
                     </span>
                   </>
                 ) : (

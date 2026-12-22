@@ -77,6 +77,24 @@ for (const table of ['areas', 'people']) {
   if (!cols.some((c) => c.name === 'aside')) db.exec('ALTER TABLE areas ADD COLUMN aside INTEGER NOT NULL DEFAULT 0');
 }
 
+// Migración: cuadros que no llevan personas (en el organigrama no se les muestra «0 personas»)
+{
+  const cols = db.prepare('PRAGMA table_info(areas)').all() as { name: string }[];
+  if (!cols.some((c) => c.name === 'no_people')) db.exec('ALTER TABLE areas ADD COLUMN no_people INTEGER NOT NULL DEFAULT 0');
+}
+// Si a un cuadro sin personas se le agrega alguien, vuelve a ser un área normal
+for (const [name, event] of [
+  ['people_ins', 'INSERT ON people'],
+  ['people_upd', 'UPDATE OF area_id ON people'],
+  ['person_areas_ins', 'INSERT ON person_areas'],
+]) {
+  db.exec(`CREATE TRIGGER IF NOT EXISTS area_has_people_${name} AFTER ${event}
+    BEGIN UPDATE areas SET no_people = 0 WHERE id = NEW.area_id AND no_people = 1; END`);
+}
+/** Condición SQL: el área no tiene a nadie, ni como área principal ni como adicional */
+export const EMPTY_AREA = `NOT EXISTS (SELECT 1 FROM people p WHERE p.area_id = areas.id)
+  AND NOT EXISTS (SELECT 1 FROM person_areas x WHERE x.area_id = areas.id)`;
+
 // Migración: tipo de responsable (jefe, gerente, director, presidente) de quien está marcado como responsable
 export const HEAD_TITLES = ['jefe', 'gerente', 'director', 'presidente'] as const;
 export type HeadTitle = (typeof HEAD_TITLES)[number];

@@ -3,7 +3,7 @@ import writeXlsxFile from 'write-excel-file/browser';
 import { headLabel, type Area, type OrgData, type Person } from './types';
 import { norm } from './utils';
 
-export type RowKey = 'area' | 'parent' | 'name' | 'position' | 'is_head' | 'phone' | 'email' | 'reports_to' | 'color' | 'aside';
+export type RowKey = 'area' | 'parent' | 'name' | 'position' | 'is_head' | 'phone' | 'email' | 'reports_to' | 'color' | 'aside' | 'has_people';
 export type ParsedRow = Record<RowKey, string> & { row: number };
 
 /** Columnas de la plantilla, en orden, con los nombres alternativos que se aceptan. */
@@ -18,6 +18,7 @@ export const COLUMNS: { key: RowKey; title: string; width: number; aliases: stri
   { key: 'reports_to', title: 'Reporta a (correo o nombre)', width: 32, aliases: ['reporta a', 'jefe directo', 'reporta'] },
   { key: 'color', title: 'Color del área', width: 14, aliases: ['color', 'color del area'] },
   { key: 'aside', title: 'Fila aparte (Sí/No)', width: 16, aliases: ['fila aparte', 'subareas en fila aparte'] },
+  { key: 'has_people', title: 'Lleva personas (Sí/No)', width: 20, aliases: ['lleva personas', 'tiene personas', 'con personas'] },
 ];
 
 const headerKey = (s: string) =>
@@ -76,6 +77,7 @@ export function templateBlob() {
     ['• “Reporta a”: correo (recomendado) o nombre de su jefe directo. Si lo dejas vacío, queda bajo el jefe de su área.'],
     ['• “Color del área”: código como #2f5d46. Si lo dejas vacío se asigna uno automáticamente.'],
     ['• “Fila aparte”: escribe Sí en un área agrupadora (ej. Empresas del Grupo) para que sus subáreas salgan en una fila propia debajo del área superior.'],
+    ['• “Lleva personas”: escribe No en un área que solo es parte de la estructura, para que en el organigrama no salga «0 personas».'],
     ['• Los nombres de las áreas deben ser únicos (no dos áreas llamadas igual).'],
     ['• Si importas en modo “Agregar / actualizar”, las personas se reconocen por su correo (o por nombre + área).'],
   ].map((r, i) => (i === 0 ? [{ value: r[0], fontWeight: 'bold' as const, fontSize: 14 }] : r));
@@ -111,12 +113,12 @@ export function exportBlob(data: OrgData) {
   for (const a of ordered) {
     const parent = a.parent_id != null ? (areaById.get(a.parent_id)?.name ?? '') : '';
     const people = data.people.filter((p) => p.area_id === a.id);
-    if (!people.length) rows.push([a.name, parent, '', '', '', '', '', '', a.color, a.aside ? 'Sí' : '']);
+    if (!people.length) rows.push([a.name, parent, '', '', '', '', '', '', a.color, a.aside ? 'Sí' : '', a.no_people ? 'No' : 'Sí']);
     people.forEach((p, i) => {
       const boss = p.reports_to != null ? personById.get(p.reports_to) : undefined;
       rows.push([
         a.name, parent, p.name, p.position, headLabel(p), p.phone, p.email,
-        boss ? boss.email || boss.name : '', i === 0 ? a.color : '', i === 0 && a.aside ? 'Sí' : '',
+        boss ? boss.email || boss.name : '', i === 0 ? a.color : '', i === 0 && a.aside ? 'Sí' : '', '',
       ]);
     });
   }
@@ -124,7 +126,7 @@ export function exportBlob(data: OrgData) {
   for (const x of data.placements ?? []) {
     const p = personById.get(x.person_id);
     const a = areaById.get(x.area_id);
-    if (p && a) rows.push([a.name, '', p.name, x.position, headLabel(x), '', p.email, '', '', '']);
+    if (p && a) rows.push([a.name, '', p.name, x.position, headLabel(x), '', p.email, '', '', '', '']);
   }
   return build([{ sheet: 'Organigrama', data: [header(), ...rows], widths: COLUMNS.map((c) => c.width) }]);
 }
@@ -172,7 +174,7 @@ async function readRows(file: Blob, ok: (keys: Set<RowKey>) => boolean) {
 export async function parseExcel(file: Blob): Promise<{ rows: ParsedRow[]; sheet: string; missing: string[]; columns: RowKey[] }> {
   const r = await readRows(file, (k) => k.has('area') && k.size >= 2);
   if (!r) throw new Error('No se encontró una fila de encabezados con al menos la columna “Área”. Usa la plantilla como guía.');
-  return { ...r, missing: COLUMNS.filter((c) => !r.columns.includes(c.key) && c.key !== 'aside').map((c) => c.title) };
+  return { ...r, missing: COLUMNS.filter((c) => !r.columns.includes(c.key) && c.key !== 'aside' && c.key !== 'has_people').map((c) => c.title) };
 }
 
 /* ------------------------------------------------ contactos (teléfono y correo) */

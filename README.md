@@ -57,11 +57,15 @@ Cada persona se registra una vez y puede aparecer en varias áreas con un cargo 
 - O al editarla, usa **También está en → Agregar a otra área**.
 - En Excel, pon una fila por cada área. La primera es su área principal.
 
+## Cuadros sin personas
+
+Un área que solo es parte de la estructura puede definirse sin personas, para que en el organigrama no salga «0 personas»: al editarla, desmarca **Este cuadro lleva personas**. Para hacerlo con todas las que están en 0, usa **Marcar sin personas** sobre el árbol de **Estructura**. Si luego se agrega a alguien, el área vuelve sola a mostrar sus personas.
+
 ## Importar desde Excel
 
 En **Administrar → Excel**:
 
-1. **Descargar plantilla**. Cada fila es una persona, con estas columnas: Área, Área superior, Nombre, Cargo, Responsable (Jefe/Gerente/Director/Presidente), Teléfono, Correo, Reporta a, Color del área y Fila aparte (Sí: sus subáreas salen en una fila propia bajo el área superior). Solo «Área» es obligatoria.
+1. **Descargar plantilla**. Cada fila es una persona, con estas columnas: Área, Área superior, Nombre, Cargo, Responsable (Jefe/Gerente/Director/Presidente), Teléfono, Correo, Reporta a, Color del área, Fila aparte (Sí: sus subáreas salen en una fila propia bajo el área superior) y Lleva personas (No: cuadro sin personas). Solo «Área» es obligatoria.
 2. Llénala. El programa también reconoce otros nombres de columna habituales («Puesto», «Celular», «E-mail», «Depende de», «Jefe directo»…) y salta las filas de título que haya sobre los encabezados.
 3. Elige el modo:
    - **Agregar / actualizar**: conserva lo actual. Reconoce a cada persona por su correo, o por nombre + área. Las celdas vacías no borran datos ya registrados.

@@ -148,6 +148,7 @@ export default function ImportExport({ data, reload }: { data: OrgData; reload: 
             <li><strong>Teléfono</strong> y <strong>Correo</strong>.</li>
             <li><strong>Reporta a</strong> — correo o nombre del jefe directo (opcional).</li>
             <li><strong>Color del área</strong> — ej. #2f5d46 (opcional).</li>
+            <li><strong>Lleva personas</strong> — escribe No en los cuadros que solo son parte de la estructura (opcional).</li>
           </ul>
         </section>
 

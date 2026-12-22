@@ -1,7 +1,7 @@
 import express, { type NextFunction, type Request, type Response } from 'express';
 import fs from 'node:fs';
 import path from 'node:path';
-import { dataDir, db, ensureAdmin, getSettings, headTitle, LOGO_EXTS, logoPath, rootDir, tx } from './db.ts';
+import { dataDir, db, EMPTY_AREA, ensureAdmin, getSettings, headTitle, LOGO_EXTS, logoPath, rootDir, tx } from './db.ts';
 import { hashPassword, newToken, sha256, verifyPassword } from './auth.ts';
 import { runImport } from './import.ts';
 import { importContacts, validEmail } from './contacts.ts';
@@ -198,14 +198,14 @@ function areaInput(body: any, id?: number) {
     throw new HttpError(400, 'Un área no puede quedar dentro de sí misma ni de sus subáreas');
   }
   const color = typeof body?.color === 'string' && /^#[0-9a-fA-F]{6}$/.test(body.color) ? body.color : '#2563eb';
-  return { name, description: text(body?.description, 500), color, parent_id, sort_order: int(body?.sort_order), aside: body?.aside ? 1 : 0 };
+  return { name, description: text(body?.description, 500), color, parent_id, sort_order: int(body?.sort_order), aside: body?.aside ? 1 : 0, no_people: body?.no_people ? 1 : 0 };
 }
 
 app.post('/api/areas', requireAdmin, (req, res) => {
   const a = areaInput(req.body);
   const r = db
-    .prepare('INSERT INTO areas (parent_id, name, description, color, sort_order, aside) VALUES (?, ?, ?, ?, ?, ?)')
-    .run(a.parent_id, a.name, a.description, a.color, a.sort_order, a.aside);
+    .prepare('INSERT INTO areas (parent_id, name, description, color, sort_order, aside, no_people) VALUES (?, ?, ?, ?, ?, ?, ?)')
+    .run(a.parent_id, a.name, a.description, a.color, a.sort_order, a.aside, a.no_people);
   res.status(201).json({ id: Number(r.lastInsertRowid) });
 });
 
@@ -213,10 +213,20 @@ app.put('/api/areas/:id', requireAdmin, (req, res) => {
   const id = optId(req.params.id)!;
   if (!exists('areas', id)) throw new HttpError(404, 'El área no existe');
   const a = areaInput(req.body, id);
-  db.prepare('UPDATE areas SET parent_id = ?, name = ?, description = ?, color = ?, sort_order = ?, aside = ? WHERE id = ?').run(
+  db.prepare('UPDATE areas SET parent_id = ?, name = ?, description = ?, color = ?, sort_order = ?, aside = ?, no_people = 0 WHERE id = ?').run(
     a.parent_id, a.name, a.description, a.color, a.sort_order, a.aside, id,
   );
+  // Un área con gente registrada no puede quedar como «sin personas»
+  if (a.no_people) db.prepare(`UPDATE areas SET no_people = 1 WHERE id = ? AND ${EMPTY_AREA}`).run(id);
   res.json({ id });
+});
+
+/** Marca de una vez varios cuadros como «sin personas» (se saltan los que tengan a alguien). */
+app.post('/api/areas/no-people', requireAdmin, (req, res) => {
+  const ids: unknown[] = Array.isArray(req.body?.ids) ? req.body.ids : [];
+  const mark = db.prepare(`UPDATE areas SET no_people = 1 WHERE id = ? AND no_people = 0 AND ${EMPTY_AREA}`);
+  const marked = tx(() => ids.reduce<number>((n, id) => n + Number(mark.run(optId(id)).changes), 0));
+  res.json({ marked });
 });
 
 app.delete('/api/areas/:id', requireAdmin, (req, res) => {

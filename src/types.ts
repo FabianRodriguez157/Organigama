@@ -7,6 +7,8 @@ export type Area = {
   sort_order: number;
   /** 1 = no se dibuja como tarjeta: sus subáreas van en una fila aparte bajo el área superior */
   aside?: number;
+  /** 1 = el cuadro no lleva personas: no se le muestra «0 personas» */
+  no_people?: number;
   is_demo?: number;
 };
 

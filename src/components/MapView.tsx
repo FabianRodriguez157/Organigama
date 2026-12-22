@@ -331,11 +331,13 @@ export default function MapView({
         const subs = idx.childAreas.get(a.id)?.length ?? 0;
         const head = idx.headOf(a.id);
         const selected = selectedId === a.id;
+        const showPeople = idx.showsPeople(a, people);
+        const plain = !showPeople && !subs; // solo el nombre
         return (
           <button
             key={a.id}
             data-area={a.id}
-            className={`area-card ${selected ? 'selected' : ''} ${n.depth === 0 && rootCount === 1 ? 'root' : ''}`}
+            className={`area-card ${selected ? 'selected' : ''} ${n.depth === 0 && rootCount === 1 ? 'root' : ''} ${plain ? 'plain' : ''}`}
             style={
               { left: n.x, top: n.y, width: NW, height: NH, '--c': a.color, '--fg': readableText(a.color) } as CSSProperties
             }
@@ -345,17 +347,21 @@ export default function MapView({
             title={`Ver ${a.name}`}
           >
             <span className="area-name">{a.name}</span>
-            <span className="area-meta">
-              <span>
-                <Users size={14} /> {people}
+            {!plain && (
+              <span className="area-meta">
+                {showPeople && (
+                  <span>
+                    <Users size={14} /> {people}
+                  </span>
+                )}
+                {subs > 0 && (
+                  <span>
+                    <Layers size={14} /> {subs}
+                  </span>
+                )}
+                {head && <span className="area-head" title={`${headLabel(head)}: ${head.name}`}>{head.name}</span>}
               </span>
-              {subs > 0 && (
-                <span>
-                  <Layers size={14} /> {subs}
-                </span>
-              )}
-              {head && <span className="area-head" title={`${headLabel(head)}: ${head.name}`}>{head.name}</span>}
-            </span>
+            )}
           </button>
         );
       }),

@@ -40,7 +40,7 @@ export default function AdminPanel({
   onExit: () => void;
   onLogout: () => void;
 }) {
-  const { toast } = useUi();
+  const { toast, confirm } = useUi();
   const [tab, setTab] = useState<'estructura' | 'personas' | 'excel' | 'usuarios' | 'ajustes'>('estructura');
   const [editor, setEditor] = useState<Editor>(null);
   const [collapsed, setCollapsed] = useState<Set<number>>(new Set());
@@ -52,6 +52,25 @@ export default function AdminPanel({
     toast(msg);
     setEditor(null);
     await reload();
+  };
+
+  // Áreas en 0 que todavía no se han definido como cuadros sin personas
+  const undefinedEmpty = useMemo(() => data.areas.filter((a) => !a.no_people && !idx.peopleByArea.get(a.id)?.length), [data.areas, idx]);
+  const markEmpty = async () => {
+    const n = undefinedEmpty.length;
+    const ok = await confirm({
+      title: n === 1 ? '¿Marcar 1 área como cuadro sin personas?' : `¿Marcar ${n} áreas como cuadros sin personas?`,
+      message:
+        'En el organigrama ya no les saldrá «0 personas». Si luego agregas a alguien en una de ellas, vuelve sola a mostrar sus personas. También puedes cambiarlo al editar cada área.',
+      confirmText: 'Marcar',
+    });
+    if (!ok) return;
+    try {
+      const r = await api<{ marked: number }>('/areas/no-people', { method: 'POST', body: { ids: undefinedEmpty.map((a) => a.id) } });
+      await done(r.marked === 1 ? '1 área marcada sin personas' : `${r.marked} áreas marcadas sin personas`);
+    } catch (err) {
+      toast((err as Error).message, 'error');
+    }
   };
 
   const roots = useMemo(
@@ -104,7 +123,11 @@ export default function AdminPanel({
           <button className="tr-label" onClick={() => edit({ kind: 'area', item: a, n: 0 })}>
             {a.name}
           </button>
-          <span className="tr-count">{idx.total(a.id)}</span>
+          {idx.showsPeople(a, idx.total(a.id)) ? (
+            <span className="tr-count">{idx.total(a.id)}</span>
+          ) : (
+            <span className="tr-count none" title="Cuadro sin personas">—</span>
+          )}
           <span className="tr-actions">
             <button className="icon-btn sm" title="Agregar subárea aquí" onClick={() => edit({ kind: 'area', parentId: a.id, n: 0 })}>
               <FolderPlus size={15} />
@@ -199,6 +222,12 @@ export default function AdminPanel({
                 <button className="link" onClick={() => setCollapsed(new Set(data.areas.map((a) => a.id)))}>Contraer todo</button>
               </span>
             </div>
+            {undefinedEmpty.length > 0 && (
+              <div className="tree-tools">
+                <span>{undefinedEmpty.length === 1 ? '1 área está en 0 personas' : `${undefinedEmpty.length} áreas están en 0 personas`}</span>
+                <button className="link" onClick={markEmpty}>Marcar sin personas</button>
+              </div>
+            )}
             <div className="tree">
               {roots.map((a) => renderArea(a, 0))}
               {!data.areas.length && <p className="muted pad">Aún no hay áreas. Usa “Agregar” para crear la primera.</p>}

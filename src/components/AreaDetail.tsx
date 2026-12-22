@@ -132,12 +132,15 @@ export default function AreaDetail({
             </motion.h2>
             {area.description && <p className="detail-desc">{area.description}</p>}
             <div className="detail-stats">
-              <span>
-                <Users size={15} /> {people.length} {people.length === 1 ? 'persona' : 'personas'}
-              </span>
+              {idx.showsPeople(area, people.length) && (
+                <span>
+                  <Users size={15} /> {people.length} {people.length === 1 ? 'persona' : 'personas'}
+                </span>
+              )}
               {subAreas.length > 0 && (
                 <span>
-                  <Layers size={15} /> {subAreas.length} {subAreas.length === 1 ? 'subárea' : 'subáreas'} · {idx.total(area.id)} en total
+                  <Layers size={15} /> {subAreas.length} {subAreas.length === 1 ? 'subárea' : 'subáreas'}
+                  {idx.showsPeople(area, idx.total(area.id)) && ` · ${idx.total(area.id)} en total`}
                 </span>
               )}
             </div>
@@ -161,7 +164,7 @@ export default function AreaDetail({
                   <button key={s.id} className="sub-chip" onClick={() => onSelectArea(s.id)} style={{ '--c': s.color } as CSSProperties}>
                     <span className="dot" />
                     {s.name}
-                    <small>{idx.total(s.id)}</small>
+                    {idx.showsPeople(s, idx.total(s.id)) && <small>{idx.total(s.id)}</small>}
                   </button>
                 ))}
               </div>
@@ -177,8 +180,8 @@ export default function AreaDetail({
           <div className="people-scroll">
             {people.length === 0 && subAreas.length === 0 ? (
               <div className="empty">
-                <Users size={32} />
-                <p>Esta área todavía no tiene personas registradas.</p>
+                {area.no_people ? <Layers size={32} /> : <Users size={32} />}
+                <p>{area.no_people ? 'Este cuadro es parte de la estructura y no lleva personas.' : 'Esta área todavía no tiene personas registradas.'}</p>
               </div>
             ) : people.length === 0 ? null : filtered ? (
               <div className="pt-grid flat">

@@ -122,7 +122,7 @@ h1, h2, h3, h4, p { margin: 0; }
 .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0 14px; }
 .grid-3 { display: grid; grid-template-columns: 1.2fr 0.6fr 1.6fr; gap: 0 14px; }
 .check { display: flex; gap: 12px; align-items: flex-start; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; margin-bottom: 16px; cursor: pointer; background: var(--surface-2); }
-.check input { width: 18px; height: 18px; margin-top: 2px; accent-color: var(--brand); }
+.check input { flex: none; width: 18px; height: 18px; margin-top: 2px; accent-color: var(--brand); }
 .check span { display: flex; flex-direction: column; gap: 2px; font-size: 14px; }
 .check small { color: var(--muted); }
 
@@ -232,6 +232,8 @@ h1, h2, h3, h4, p { margin: 0; }
 .area-card:hover { transform: translateY(-4px) scale(1.02); box-shadow: 0 4px 8px rgba(15, 23, 42, 0.08), 0 22px 44px -12px color-mix(in srgb, var(--c) 70%, transparent); }
 .area-card.selected { box-shadow: 0 0 0 4px var(--bg), 0 0 0 7px var(--c); }
 .area-card.root { outline: none; }
+.area-card.plain { justify-content: center; }
+.area-card.plain .area-name { -webkit-line-clamp: 4; }
 .area-name { font-size: 19px; font-weight: 750; line-height: 1.2; letter-spacing: -0.01em; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .area-meta { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 13px; font-weight: 600; }
 .area-meta > span { display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 9px; border-radius: 99px; background: rgba(255, 255, 255, 0.2); }
@@ -412,6 +414,7 @@ h1, h2, h3, h4, p { margin: 0; }
 .tr-toggle { width: 22px; height: 22px; display: grid; place-items: center; border: 0; background: transparent; color: var(--muted); padding: 0; flex: none; border-radius: 6px; }
 .tr-label { flex: 1; min-width: 0; text-align: left; border: 0; background: transparent; font-weight: 650; font-size: 14px; padding: 8px 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tr-count { font-size: 12px; font-weight: 700; color: var(--muted); background: var(--surface); border: 1px solid var(--line); padding: 1px 7px; border-radius: 99px; }
+.tr-count.none { font-weight: 500; }
 .tr-actions { display: flex; opacity: 0; transition: opacity 0.15s; }
 .tr-row:hover .tr-actions, .tr-row.sel .tr-actions, .tr-row:focus-within .tr-actions { opacity: 1; }
 .tr-row.person { min-height: 40px; gap: 10px; }

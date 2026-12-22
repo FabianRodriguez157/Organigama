@@ -13,6 +13,7 @@ type Result = {
   areasUpdated: number;
   peopleCreated: number;
   peopleUpdated: number;
+  placements: number;
   rowsRead: number;
   warnings: string[];
   errors: string[];
@@ -142,7 +143,7 @@ export default function ImportExport({ data, reload }: { data: OrgData; reload: 
           <ul className="col-list">
             <li><strong>Área</strong> — obligatoria. Donde trabaja la persona.</li>
             <li><strong>Área superior</strong> — de qué área depende (vacío = nivel más alto).</li>
-            <li><strong>Nombre</strong> y <strong>Cargo</strong>.</li>
+            <li><strong>Nombre</strong> y <strong>Cargo</strong>. Si alguien está en varias áreas, una fila por cada una; la primera es la principal.</li>
             <li><strong>Responsable</strong> — Jefe, Gerente, Director o Presidente para quien está a cargo del área.</li>
             <li><strong>Teléfono</strong> y <strong>Correo</strong>.</li>
             <li><strong>Reporta a</strong> — correo o nombre del jefe directo (opcional).</li>
@@ -244,6 +245,13 @@ export default function ImportExport({ data, reload }: { data: OrgData; reload: 
                     <strong>{preview.peopleUpdated}</strong>
                     <span>personas actualizadas</span>
                   </div>
+                  {preview.placements > 0 && (
+                    <div className="pstat">
+                      <Users size={16} />
+                      <strong>{preview.placements}</strong>
+                      <span>cargos en otras áreas</span>
+                    </div>
+                  )}
                 </div>
                 )}
 

@@ -22,6 +22,7 @@ export type ImportResult = {
   areasUpdated: number;
   peopleCreated: number;
   peopleUpdated: number;
+  placements: number; // apariciones de una persona en otra área
   rowsRead: number;
   warnings: string[];
   errors: string[];
@@ -49,7 +50,7 @@ class Rollback extends Error {}
 export function runImport(rawRows: unknown, mode: 'merge' | 'replace', dryRun: boolean, columns?: unknown): ImportResult {
   // Columnas que vienen en el archivo (si no se indica, se asume que todas)
   const has = (c: string) => !Array.isArray(columns) || columns.includes(c);
-  const res: ImportResult = { areasCreated: 0, areasUpdated: 0, peopleCreated: 0, peopleUpdated: 0, rowsRead: 0, warnings: [], errors: [] };
+  const res: ImportResult = { areasCreated: 0, areasUpdated: 0, peopleCreated: 0, peopleUpdated: 0, placements: 0, rowsRead: 0, warnings: [], errors: [] };
   if (!Array.isArray(rawRows)) {
     res.errors.push('El archivo no tiene filas válidas.');
     return res;
@@ -197,15 +198,63 @@ export function runImport(rawRows: unknown, mode: 'merge' | 'replace', dryRun: b
          extension = COALESCE(NULLIF(?, ''), extension), email = COALESCE(NULLIF(?, ''), email),
          is_head = COALESCE(?, is_head), head_title = COALESCE(?, head_title), sort_order = ? WHERE id = ?`,
     );
+    // Personas que están en más de un área: la primera fila es su área principal y las
+    // demás la agregan a otras áreas con el cargo que tiene en cada una.
+    const mainArea = new Map(visible.people.map((p) => [p.id, p.area_id]));
+    const emailOf = new Map(visible.people.map((p) => [p.id, key(p.email)]));
+    const placed = new Set(
+      (db.prepare('SELECT person_id, area_id FROM person_areas').all() as { person_id: number; area_id: number }[]).map((x) => `${x.person_id}|${x.area_id}`),
+    );
+    const areaNameOf = (id: number) => (db.prepare('SELECT name FROM areas WHERE id = ?').get(id) as { name: string }).name;
+    const inFile = new Set(rows.filter((r) => r.name).flatMap((r) => [`${key(r.name)}|${areaIds.get(key(r.area))}`, ...(r.email ? [`${key(r.email)}|${areaIds.get(key(r.area))}`] : [])]));
+    const putPlace = db.prepare(
+      `INSERT INTO person_areas (person_id, area_id, position, is_head, head_title, sort_order) VALUES (?, ?, ?, COALESCE(?, 0), COALESCE(?, ''), ?)
+       ON CONFLICT (person_id, area_id) DO UPDATE SET position = COALESCE(NULLIF(excluded.position, ''), position),
+         is_head = COALESCE(?, is_head), head_title = COALESCE(?, head_title), sort_order = excluded.sort_order`,
+    );
+    const updContact = db.prepare(`UPDATE people SET phone = COALESCE(NULLIF(?, ''), phone), email = COALESCE(NULLIF(?, ''), email) WHERE id = ?`);
+    const delPlace = db.prepare('DELETE FROM person_areas WHERE person_id = ? AND area_id = ?');
+    const headRows: ImportRow[] = [];
     const imported: { id: number; r: ImportRow }[] = [];
     const seenInFile = new Map<number, number>();
     let order = 0;
     for (const r of rows) {
       if (!r.name) continue; // fila que solo define un área
       const areaId = areaIds.get(key(r.area))!;
-      const found = (r.email && byEmail.get(key(r.email))) || byNameArea.get(`${key(r.name)}|${areaId}`);
+      const byMail = r.email ? byEmail.get(key(r.email)) : undefined;
+      const found = byMail || byNameArea.get(`${key(r.name)}|${areaId}`);
       const head = yes(r.is_head) ? 1 : 0;
       const title = headOf(r.is_head);
+      headRows.push(r);
+
+      // ¿Es alguien ya registrado que aparece en otra área?
+      let other: number | undefined;
+      if (found) {
+        const main = mainArea.get(found)!;
+        const alsoInMain = inFile.has(`${key(r.name)}|${main}`) || (r.email && inFile.has(`${key(r.email)}|${main}`));
+        if (main !== areaId && (seenInFile.has(found) || placed.has(`${found}|${areaId}`) || alsoInMain)) other = found;
+      } else {
+        // Mismo nombre en otra área: es la misma persona, salvo que los correos digan lo contrario
+        const same = (byName.get(key(r.name)) ?? []).filter((id) => !r.email || !emailOf.get(id) || emailOf.get(id) === key(r.email));
+        other = same.find((id) => placed.has(`${id}|${areaId}`)) ?? (same.length === 1 ? same[0] : undefined);
+        if (other == null && same.length > 1) res.warnings.push(`Fila ${r.row}: hay varias personas llamadas “${r.name}”; se creará una nueva. Usa el correo para indicar cuál es.`);
+      }
+      if (other != null) {
+        const k = `${other}|${areaId}`;
+        if (!placed.has(k)) {
+          placed.add(k);
+          if (!r.email) res.warnings.push(`Fila ${r.row}: “${r.name}” ya está en “${areaNameOf(mainArea.get(other)!)}”; aparecerá también en “${r.area}” como la misma persona.`);
+        }
+        const [h, t] = has('is_head') ? [head, title] : [null, null];
+        putPlace.run(other, areaId, r.position, h, t, order++, h, t);
+        updContact.run(r.phone, r.email, other);
+        if (r.email) {
+          byEmail.set(key(r.email), other);
+          emailOf.set(other, key(r.email));
+        }
+        res.placements++;
+        continue;
+      }
       let id: number;
       if (found) {
         if (seenInFile.has(found)) {
@@ -220,13 +269,17 @@ export function runImport(rawRows: unknown, mode: 'merge' | 'replace', dryRun: b
         if (!r.position) res.warnings.push(`Fila ${r.row}: “${r.name}” no tiene cargo.`);
       }
       seenInFile.set(id, r.row);
+      delPlace.run(id, areaId); // su área principal no puede ser también una adicional
+      placed.delete(`${id}|${areaId}`);
+      mainArea.set(id, areaId);
+      if (r.email || !emailOf.has(id)) emailOf.set(id, key(r.email));
       index(id, r.name, r.email, areaId);
       imported.push({ id, r });
     }
 
     // Jefe(s) por área
     const headsPerArea = new Map<number, string[]>();
-    for (const { r } of imported) {
+    for (const r of headRows) {
       if (!yes(r.is_head)) continue;
       const id = areaIds.get(key(r.area))!;
       headsPerArea.set(id, [...(headsPerArea.get(id) ?? []), r.name]);

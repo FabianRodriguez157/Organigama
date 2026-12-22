@@ -193,7 +193,7 @@ export default function AreaDetail({
               </div>
             )}
             {!filtered && subAreas.length > 0 && (
-              <div className="sub-section">
+              <div className={`sub-section ${people.length ? 'low' : ''}`}>
                 <h3>Áreas que dependen de {area.name}</h3>
                 <div className="sub-cards">
                   {subAreas.map((s) => {

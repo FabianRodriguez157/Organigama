@@ -1,9 +1,10 @@
 import { useMemo, useState, type FormEvent } from 'react';
-import { Check, FolderTree, Loader2, Save, Trash2, UserPlus, UserRound, X } from 'lucide-react';
+import { Check, FolderTree, Loader2, Plus, Save, Search, Trash2, UserPlus, UserRound, X } from 'lucide-react';
 import { HEAD_TITLES, headLabel, type Area, type HeadTitle, type OrgData, type Person } from '../types';
 import { api } from '../api';
-import { PALETTE } from '../utils';
+import { PALETTE, norm } from '../utils';
 import { useUi } from '../components/ui';
+import Avatar from '../components/Avatar';
 
 /** Lista de áreas con sangría según su nivel, para los selectores. */
 export function areaOptions(areas: Area[], exclude?: number) {
@@ -192,6 +193,168 @@ export function AreaForm({
 
 /* --------------------------------------------------------------- Persona */
 
+type Place = { area_id: number; position: string; is_head: boolean; head_title: HeadTitle };
+
+/** Selector de responsable en una sola lista: "No es responsable", Jefe, Gerente… */
+function HeadSelect({ value, onChange }: { value: Pick<Place, 'is_head' | 'head_title'>; onChange: (v: Pick<Place, 'is_head' | 'head_title'>) => void }) {
+  return (
+    <select
+      aria-label="¿Es responsable de esa área?"
+      value={value.is_head ? value.head_title : ''}
+      onChange={(e) => onChange({ is_head: !!e.target.value, head_title: (e.target.value || 'jefe') as HeadTitle })}
+    >
+      <option value="">No es responsable</option>
+      {HEAD_TITLES.map((h) => (
+        <option key={h.value} value={h.value}>
+          {h.label}
+        </option>
+      ))}
+    </select>
+  );
+}
+
+/** Agrega a un área a alguien que ya está registrado en otra, sin duplicar sus datos. */
+function ExistingPersonForm({
+  data,
+  areaId,
+  onDone,
+  onAddAnother,
+  onCancel,
+}: {
+  data: OrgData;
+  areaId: number;
+  onDone: (msg: string) => void;
+  onAddAnother: (msg: string, areaId: number) => void;
+  onCancel: () => void;
+}) {
+  const { toast } = useUi();
+  const [area, setArea] = useState(areaId);
+  const [q, setQ] = useState('');
+  const [person, setPerson] = useState<Person | null>(null);
+  const [f, setF] = useState({ position: '', is_head: false, head_title: 'jefe' as HeadTitle });
+  const [busy, setBusy] = useState(false);
+  const options = useMemo(() => areaOptions(data.areas), [data.areas]);
+  const areaById = useMemo(() => new Map(data.areas.map((a) => [a.id, a])), [data.areas]);
+  const already = useMemo(
+    () => new Set([...data.people.filter((p) => p.area_id === area).map((p) => p.id), ...(data.placements ?? []).filter((x) => x.area_id === area).map((x) => x.person_id)]),
+    [data, area],
+  );
+  const matches = useMemo(() => {
+    const words = norm(q.trim()).split(/\s+/);
+    return data.people
+      .filter((p) => {
+        const s = norm(`${p.name} ${p.position} ${p.email} ${areaById.get(p.area_id)?.name ?? ''}`);
+        return words.every((w) => s.includes(w));
+      })
+      .sort((a, b) => a.name.localeCompare(b.name));
+  }, [q, data.people, areaById]);
+
+  const submit = async (another: boolean) => {
+    if (!person || already.has(person.id)) return;
+    setBusy(true);
+    try {
+      await api(`/people/${person.id}/areas`, { method: 'POST', body: { area_id: area, ...f } });
+      const msg = `${person.name} ahora también está en ${areaById.get(area)?.name}`;
+      if (another) onAddAnother(msg, area);
+      else onDone(msg);
+    } catch (err) {
+      toast((err as Error).message, 'error');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        submit(false);
+      }}
+    >
+      <label className="field">
+        <span>¿A qué área la agregas? *</span>
+        <select value={area} onChange={(e) => setArea(Number(e.target.value))}>
+          {options.map(({ area: a, depth }) => (
+            <option key={a.id} value={a.id}>
+              {indent(depth) + a.name}
+            </option>
+          ))}
+        </select>
+      </label>
+
+      {person ? (
+        <>
+          <div className="picked">
+            <Avatar name={person.name} color={areaById.get(person.area_id)?.color ?? '#64748b'} size={38} />
+            <span className="pick-text">
+              <strong>{person.name}</strong>
+              <small>
+                {person.position} · {areaById.get(person.area_id)?.name}
+              </small>
+            </span>
+            <button type="button" className="btn ghost" onClick={() => setPerson(null)}>
+              Cambiar
+            </button>
+          </div>
+          {already.has(person.id) && <p className="pick-warn">Esta persona ya está en el área elegida.</p>}
+          <div className="grid-2">
+            <label className="field">
+              <span>Cargo en esta área</span>
+              <input value={f.position} onChange={(e) => setF({ ...f, position: e.target.value })} placeholder={person.position} autoFocus />
+              <small className="hint">Si lo dejas vacío, se muestra su cargo principal.</small>
+            </label>
+            <label className="field">
+              <span>¿Es responsable de esta área?</span>
+              <HeadSelect value={f} onChange={(v) => setF({ ...f, ...v })} />
+            </label>
+          </div>
+        </>
+      ) : (
+        <>
+          <label className="field pick-search">
+            <span>Busca a la persona *</span>
+            <span className="pick-input">
+              <Search size={16} />
+              <input
+                value={q}
+                onChange={(e) => setQ(e.target.value)}
+                onKeyDown={(e) => e.key === 'Enter' && e.preventDefault()}
+                placeholder="Nombre, cargo, correo o área…"
+                autoFocus
+              />
+            </span>
+          </label>
+          <div className="pick-list">
+            {matches.length === 0 && <p className="muted">Nadie coincide. Si no está registrada, usa “Persona nueva”.</p>}
+            {matches.map((p) => (
+              <button key={p.id} type="button" className="mini-person" disabled={already.has(p.id)} onClick={() => setPerson(p)}>
+                <Avatar name={p.name} color={areaById.get(p.area_id)?.color ?? '#64748b'} size={30} />
+                <span>
+                  <strong>{p.name}</strong>
+                  <small>{already.has(p.id) ? 'Ya está en esta área' : `${p.position} · ${areaById.get(p.area_id)?.name ?? ''}`}</small>
+                </span>
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+
+      <div className="editor-actions">
+        <span className="grow" />
+        <button type="button" className="btn ghost" onClick={onCancel}>
+          <X size={17} /> Cancelar
+        </button>
+        <button type="button" className="btn soft" disabled={busy || !person || already.has(person.id)} onClick={() => submit(true)}>
+          <UserPlus size={17} /> Guardar y agregar otra
+        </button>
+        <button className="btn primary" disabled={busy || !person || already.has(person.id)}>
+          {busy ? <Loader2 className="spin" size={17} /> : <Save size={17} />} Agregar al área
+        </button>
+      </div>
+    </form>
+  );
+}
+
 export function PersonForm({
   data,
   item,
@@ -219,9 +382,18 @@ export function PersonForm({
     email: item?.email ?? '',
     sort_order: item?.sort_order ?? 0,
   });
+  const [existing, setExisting] = useState(false);
+  const [places, setPlaces] = useState<Place[]>(() =>
+    (data.placements ?? [])
+      .filter((x) => x.person_id === item?.id)
+      .map((x) => ({ area_id: x.area_id, position: x.position, is_head: !!x.is_head, head_title: (x.head_title || 'jefe') as HeadTitle })),
+  );
+  const setPlace = (i: number, v: Partial<Place>) => setPlaces((list) => list.map((x, j) => (j === i ? { ...x, ...v } : x)));
   const [busy, setBusy] = useState(false);
   const options = useMemo(() => areaOptions(data.areas), [data.areas]);
   const areaById = useMemo(() => new Map(data.areas.map((a) => [a.id, a])), [data.areas]);
+  const usedAreas = new Set([f.area_id, ...places.map((x) => x.area_id)]);
+  const freeArea = options.find((o) => !usedAreas.has(o.area.id))?.area.id;
 
   // Para "Reporta a": primero las personas del área elegida, luego el resto agrupado por área
   const reportGroups = useMemo(() => {
@@ -238,10 +410,12 @@ export function PersonForm({
   const currentHead = data.people.find((p) => p.area_id === f.area_id && p.is_head && p.id !== item?.id);
 
   const submit = async (another: boolean) => {
+    if (places.some((x) => !x.area_id)) return toast('Elige el área en “También está en”', 'error');
     setBusy(true);
+    const body = { ...f, placements: places };
     try {
-      if (item) await api(`/people/${item.id}`, { method: 'PUT', body: f });
-      else await api('/people', { method: 'POST', body: f });
+      if (item) await api(`/people/${item.id}`, { method: 'PUT', body });
+      else await api('/people', { method: 'POST', body });
       const msg = item ? 'Datos actualizados' : `${f.name} agregado(a)`;
       if (another) onAddAnother(msg, f.area_id);
       else onDone(msg);
@@ -256,7 +430,7 @@ export function PersonForm({
     if (!item) return;
     const ok = await confirm({
       title: `¿Eliminar a ${item.name}?`,
-      message: 'Se quitará del organigrama. Quienes le reportaban quedarán bajo el jefe de su área.',
+      message: `Se quitará del organigrama${places.length ? ', también de las otras áreas donde está' : ''}. Quienes le reportaban quedarán bajo el jefe de su área.`,
       confirmText: 'Eliminar',
       danger: true,
     });
@@ -279,6 +453,35 @@ export function PersonForm({
     );
   }
 
+  const modeSwitch = !item && data.people.length > 0 && (
+    <div className="seg person-mode" role="radiogroup" aria-label="Qué persona agregar">
+      <button type="button" role="radio" aria-checked={!existing} className={existing ? '' : 'on'} onClick={() => setExisting(false)}>
+        Persona nueva
+      </button>
+      <button type="button" role="radio" aria-checked={existing} className={existing ? 'on' : ''} onClick={() => setExisting(true)}>
+        Ya está registrada
+      </button>
+    </div>
+  );
+
+  if (existing) {
+    return (
+      <div className="editor-card">
+        <div className="editor-title">
+          <span className="editor-icon" style={{ background: areaColor }}>
+            <UserPlus size={20} />
+          </span>
+          <div>
+            <h2>Agregar a otra área</h2>
+            <p>Alguien que ya está en el organigrama y también trabaja en otra área.</p>
+          </div>
+        </div>
+        {modeSwitch}
+        <ExistingPersonForm data={data} areaId={f.area_id} onDone={onDone} onAddAnother={onAddAnother} onCancel={onCancel} />
+      </div>
+    );
+  }
+
   return (
     <form
       className="editor-card"
@@ -296,6 +499,7 @@ export function PersonForm({
           <p>{item ? item.name : 'Un colaborador con su cargo y datos de contacto.'}</p>
         </div>
       </div>
+      {modeSwitch}
 
       <div className="grid-2">
         <label className="field">
@@ -310,8 +514,12 @@ export function PersonForm({
 
       <div className="grid-2">
         <label className="field">
-          <span>¿En qué área va? *</span>
-          <select value={f.area_id} onChange={(e) => setF({ ...f, area_id: Number(e.target.value), reports_to: null })}>
+          <span>{places.length ? 'Área principal *' : '¿En qué área va? *'}</span>
+          <select value={f.area_id} onChange={(e) => {
+              const id = Number(e.target.value);
+              setF({ ...f, area_id: id, reports_to: null });
+              setPlaces((list) => list.filter((x) => x.area_id !== id));
+            }}>
             {options.map(({ area, depth }) => (
               <option key={area.id} value={area.id}>
                 {indent(depth) + area.name}
@@ -366,6 +574,34 @@ export function PersonForm({
               ))}
             </div>
           </div>
+        )}
+      </div>
+
+      <div className="places">
+        <span className="field-label">También está en</span>
+        {places.map((x, i) => (
+          <div className="place-row" key={i}>
+            <select aria-label="Otra área" value={x.area_id} onChange={(e) => setPlace(i, { area_id: Number(e.target.value) })}>
+              {options
+                .filter((o) => o.area.id === x.area_id || !usedAreas.has(o.area.id))
+                .map(({ area, depth }) => (
+                  <option key={area.id} value={area.id}>
+                    {indent(depth) + area.name}
+                  </option>
+                ))}
+              {!x.area_id && <option value={0}>— Elige el área —</option>}
+            </select>
+            <input aria-label="Cargo en esa área" value={x.position} onChange={(e) => setPlace(i, { position: e.target.value })} placeholder={f.position || 'Cargo en esa área'} />
+            <HeadSelect value={x} onChange={(v) => setPlace(i, v)} />
+            <button type="button" className="icon-btn" onClick={() => setPlaces(places.filter((_, j) => j !== i))} aria-label="Quitar de esa área" title="Quitar de esa área">
+              <X size={17} />
+            </button>
+          </div>
+        ))}
+        {freeArea != null && (
+          <button type="button" className="btn ghost" onClick={() => setPlaces([...places, { area_id: 0, position: '', is_head: false, head_title: 'jefe' }])}>
+            <Plus size={16} /> Agregar a otra área
+          </button>
         )}
       </div>
 

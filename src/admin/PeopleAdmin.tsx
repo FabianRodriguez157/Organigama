@@ -46,6 +46,11 @@ export default function PeopleAdmin({
   const noPhone = people.filter((p) => !p.phone).length;
 
   // La lista se decide al filtrar o buscar, no al guardar: así una fila no desaparece mientras se escribe en ella
+  const extraAreas = useMemo(() => {
+    const m = new Map<number, string[]>();
+    for (const x of data.placements ?? []) m.set(x.person_id, [...(m.get(x.person_id) ?? []), areaById.get(x.area_id)?.name ?? '']);
+    return m;
+  }, [data.placements, areaById]);
   const peopleRef = useRef(people);
   peopleRef.current = people;
   const total = people.length;
@@ -55,7 +60,7 @@ export default function PeopleAdmin({
       peopleRef.current
         .filter((p) => (filter === 'no-email' ? !p.email : filter === 'no-phone' ? !p.phone : true))
         .filter((p) => {
-          const hay = norm(`${p.name} ${p.position} ${areaById.get(p.area_id)?.name ?? ''} ${p.email} ${p.phone}`);
+          const hay = norm(`${p.name} ${p.position} ${areaById.get(p.area_id)?.name ?? ''} ${extraAreas.get(p.id)?.join(' ') ?? ''} ${p.email} ${p.phone}`);
           return words.every((w) => hay.includes(w));
         })
         .map((p) => p.id),
@@ -197,6 +202,7 @@ export default function PeopleAdmin({
                     </td>
                     <td className="people-area">
                       <span className="dot" style={{ background: area?.color }} /> {area?.name}
+                      {extraAreas.has(p.id) && <small title={extraAreas.get(p.id)!.join('\n')}>y {extraAreas.get(p.id)!.length} más</small>}
                     </td>
                     <td>
                       <Cell person={p} field="phone" onSave={save} onMove={move} />

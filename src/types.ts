@@ -23,11 +23,16 @@ export type Person = {
   head_title?: HeadTitle | '';
   sort_order: number;
   is_demo?: number;
+  /** 1 = es una aparición adicional (su área principal es otra) */
+  extra?: number;
 };
+
+/** Otra área donde también aparece una persona, con su cargo ahí */
+export type Placement = { person_id: number; area_id: number; position: string; is_head: number; head_title?: HeadTitle | ''; sort_order: number };
 
 export type User = { id: number; username: string; name: string; role: 'admin' | 'viewer' };
 
-export type OrgData = { areas: Area[]; people: Person[]; settings: Settings; demo?: DemoStatus };
+export type OrgData = { areas: Area[]; people: Person[]; placements?: Placement[]; settings: Settings; demo?: DemoStatus };
 /** Datos de ejemplo cargados (solo lo reciben los administradores) */
 export type DemoStatus = { areas: number; people: number; hidden: boolean };
 export type Settings = { company_name: string; logo_url: string | null };

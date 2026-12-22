@@ -71,6 +71,7 @@ export function templateBlob() {
     ['• “Área superior” indica de qué área depende. Déjalo vacío para el área más alta (ej. Gerencia General).'],
     ['• Basta con poner el “Área superior” en una de las filas de esa área.'],
     ['• Para crear un área sin personas, llena solo “Área” (y opcionalmente “Área superior” y “Color”).'],
+    ['• Si alguien está en varias áreas, pon una fila por cada área con su cargo en ella. La primera fila es su área principal.'],
     ['• “Responsable”: para quien está a cargo del área escribe Jefe, Gerente, Director o Presidente (también vale «Sí», que cuenta como Jefe). Déjalo vacío para el resto.'],
     ['• “Reporta a”: correo (recomendado) o nombre de su jefe directo. Si lo dejas vacío, queda bajo el jefe de su área.'],
     ['• “Color del área”: código como #2f5d46. Si lo dejas vacío se asigna uno automáticamente.'],
@@ -118,6 +119,12 @@ export function exportBlob(data: OrgData) {
         boss ? boss.email || boss.name : '', i === 0 ? a.color : '', i === 0 && a.aside ? 'Sí' : '',
       ]);
     });
+  }
+  // Al final, quienes además están en otras áreas (la primera fila de cada persona es su área principal)
+  for (const x of data.placements ?? []) {
+    const p = personById.get(x.person_id);
+    const a = areaById.get(x.area_id);
+    if (p && a) rows.push([a.name, '', p.name, x.position, headLabel(x), '', p.email, '', '', '']);
   }
   return build([{ sheet: 'Organigrama', data: [header(), ...rows], widths: COLUMNS.map((c) => c.width) }]);
 }

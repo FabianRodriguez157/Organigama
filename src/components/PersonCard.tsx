@@ -46,6 +46,7 @@ export default function PersonCard({
   const color = area?.color ?? '#64748b';
   const manager = idx.managerOf(person);
   const team = idx.teamOf(person);
+  const others = idx.appearancesOf(person.id).filter((p) => p.area_id !== person.area_id);
   const ancestors = area ? idx.ancestors(area.id) : [];
 
   return (
@@ -88,8 +89,27 @@ export default function PersonCard({
           {!person.phone && !person.email && <p className="muted center">Sin datos de contacto registrados.</p>}
         </div>
 
-        {(manager || team.length > 0) && (
+        {(others.length > 0 || manager || team.length > 0) && (
           <div className="pc-relations">
+            {others.length > 0 && (
+              <div>
+                <h4>También está en</h4>
+                <div className="mini-list">
+                  {others.map((o) => {
+                    const a = idx.areaById.get(o.area_id);
+                    return (
+                      <button key={o.area_id} className="mini-person" onClick={() => onSelectPerson(o)}>
+                        <span className="dot" style={{ background: a?.color }} />
+                        <span>
+                          <strong>{a?.name}</strong>
+                          <small>{o.position}</small>
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
             {manager && (
               <div>
                 <h4>Reporta a</h4>

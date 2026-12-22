@@ -289,12 +289,16 @@ h1, h2, h3, h4, p { margin: 0; }
 .sub-chip small { color: var(--muted); font-weight: 600; }
 .detail-filter { display: flex; align-items: center; gap: 8px; height: 38px; padding: 0 12px; border: 1px solid var(--line); border-radius: 10px; color: var(--muted); margin-left: auto; }
 .detail-filter input { border: 0; outline: none; background: transparent; width: 200px; color: var(--ink); }
-.people-scroll { flex: 1; min-height: 0; overflow: auto; padding: 28px 24px 40px; }
+.people-scroll { flex: 1; min-height: 0; overflow: auto; padding: 28px 24px 40px; display: flex; flex-direction: column; }
+.people-scroll > * { flex: none; }
 .people-canvas { display: flex; justify-content: center; gap: 40px; width: max-content; min-width: 100%; margin: 0 auto; }
 .empty { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; color: var(--muted); }
 
 /* subáreas dentro del área ampliada */
 .sub-section { margin-top: 36px; padding-top: 24px; border-top: 1px dashed var(--line-2); }
+/* Con personas en el área, las áreas que dependen de ella van abajo del todo y bien separadas */
+.sub-section.low { margin-top: auto; border-top: 0; padding-top: 110px; }
+.sub-section.low h3 { padding-top: 24px; border-top: 1px dashed var(--line-2); }
 .sub-section h3 { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); text-align: center; margin-bottom: 14px; }
 .sub-cards { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; }
 .sub-card {
@@ -375,7 +379,7 @@ h1, h2, h3, h4, p { margin: 0; }
 .mini-list { display: flex; flex-direction: column; gap: 6px; max-height: 220px; overflow: auto; }
 .mini-person { display: flex; align-items: center; gap: 10px; width: 100%; padding: 7px 10px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface); text-align: left; transition: background 0.15s; }
 .mini-person:hover { background: var(--soft); }
-.mini-person span { display: flex; flex-direction: column; min-width: 0; }
+.mini-person > span:not(.avatar):not(.dot) { display: flex; flex-direction: column; min-width: 0; }
 .mini-person strong { font-size: 14px; }
 .mini-person small { color: var(--muted); font-size: 12px; }
 
@@ -644,3 +648,23 @@ body, .topbar, .tree-pane, .editor-pane, .panel-card, .detail-panel, .person-car
 .contacts-body .preview-table td { white-space: normal; max-width: none; overflow-wrap: anywhere; }
 .contacts-foot { display: flex; justify-content: flex-end; gap: 10px; padding: 14px 20px 18px; }
 @media (max-width: 900px) { .people-page { overflow: auto; } .people-card { height: auto; min-height: 100%; } .people-table-wrap { min-height: 420px; } }
+
+/* Personas en varias áreas */
+.tr-extra { flex: none; font-size: 11px; color: var(--muted); border: 1px dashed var(--line-2); border-radius: 99px; padding: 1px 7px; }
+.mini-person > .dot { width: 12px; height: 12px; }
+.mini-person:disabled { opacity: 0.55; cursor: default; }
+.person-mode { margin-bottom: 18px; }
+.places { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; margin-bottom: 16px; }
+.place-row { display: grid; grid-template-columns: 1.3fr 1.2fr 1fr auto; gap: 8px; align-items: center; width: 100%; }
+.place-row select, .place-row input { min-width: 0; width: 100%; height: 42px; padding: 0 12px; border: 1px solid var(--line-2); border-radius: 10px; background: var(--surface); color: var(--ink); outline: none; }
+.place-row select:focus, .place-row input:focus { border-color: var(--brand); }
+.pick-input { position: relative; display: block; color: var(--muted); }
+.pick-input svg { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); }
+.field .pick-input input { width: 100%; padding-left: 36px; }
+.pick-list { display: flex; flex-direction: column; gap: 6px; max-height: 340px; overflow: auto; margin-bottom: 16px; }
+.pick-list .mini-person { flex: none; }
+.picked { display: flex; align-items: center; gap: 12px; padding: 10px 12px; margin-bottom: 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface-2); }
+.pick-text { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+.pick-text small { color: var(--muted); }
+.pick-warn { color: var(--danger); font-size: 13px; margin: -6px 0 14px; }
+@media (max-width: 700px) { .place-row { grid-template-columns: 1fr auto; } .place-row select, .place-row input { grid-column: 1; } .place-row .icon-btn { grid-column: 2; grid-row: 1; } }

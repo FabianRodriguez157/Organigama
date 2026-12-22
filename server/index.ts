@@ -183,8 +183,10 @@ app.get('/api/org', requireAuth, (req, res) => {
     db.prepare('SELECT * FROM areas ORDER BY sort_order, name').all() as any[],
     db.prepare('SELECT * FROM people ORDER BY is_head DESC, sort_order, name').all() as any[],
   );
+  const ids = new Set(people.map((p) => p.id));
+  const placements = (db.prepare('SELECT * FROM person_areas ORDER BY is_head DESC, sort_order').all() as any[]).filter((x) => ids.has(x.person_id));
   const isAdmin = (req as unknown as AuthedRequest).user.role === 'admin';
-  res.json({ areas, people, settings: getSettings(), ...(isAdmin && { demo: demoStatus() }) });
+  res.json({ areas, people, placements, settings: getSettings(), ...(isAdmin && { demo: demoStatus() }) });
 });
 
 function areaInput(body: any, id?: number) {
@@ -220,7 +222,9 @@ app.put('/api/areas/:id', requireAdmin, (req, res) => {
 app.delete('/api/areas/:id', requireAdmin, (req, res) => {
   const id = optId(req.params.id)!;
   const { subs } = db.prepare('SELECT COUNT(*) AS subs FROM areas WHERE parent_id = ?').get(id) as { subs: number };
-  const { ppl } = db.prepare('SELECT COUNT(*) AS ppl FROM people WHERE area_id = ?').get(id) as { ppl: number };
+  const { ppl } = db
+    .prepare('SELECT (SELECT COUNT(*) FROM people WHERE area_id = ?1) + (SELECT COUNT(*) FROM person_areas WHERE area_id = ?1) AS ppl')
+    .get(id) as { ppl: number };
   if (subs > 0 || ppl > 0) {
     throw new HttpError(409, `No se puede eliminar: el área tiene ${subs} subárea(s) y ${ppl} persona(s). Muévelas o elimínalas primero.${demoHidden() ? ' (Se cuentan también los datos de ejemplo ocultos.)' : ''}`);
   }
@@ -254,25 +258,80 @@ function personInput(body: any, id?: number) {
   };
 }
 
+type Placement = { area_id: number; position: string; is_head: number; head_title: string };
+
+function placementInput(body: any, mainArea: number): Placement {
+  const area_id = optId(body?.area_id);
+  if (area_id == null || !exists('areas', area_id)) throw new HttpError(400, 'Selecciona un área válida');
+  if (area_id === mainArea) throw new HttpError(400, 'Esa persona ya está en esa área');
+  const is_head = body?.is_head ? 1 : 0;
+  return { area_id, position: text(body?.position, 160), is_head, head_title: headTitle(is_head, body?.head_title) };
+}
+
+/** Otras áreas de la persona. Si el formulario no las envía, no se tocan. */
+function placementsInput(body: any, mainArea: number): Placement[] | null {
+  if (!Array.isArray(body?.placements)) return null;
+  const list = (body.placements as unknown[]).slice(0, 100).map((x) => placementInput(x, mainArea));
+  if (new Set(list.map((x) => x.area_id)).size !== list.length) throw new HttpError(400, 'Hay un área repetida en “También está en”');
+  return list;
+}
+
+const insertPlacement = (personId: number, x: Placement, order: number) =>
+  db
+    .prepare('INSERT INTO person_areas (person_id, area_id, position, is_head, head_title, sort_order) VALUES (?, ?, ?, ?, ?, ?)')
+    .run(personId, x.area_id, x.position, x.is_head, x.head_title, order);
+
+function savePlacements(personId: number, mainArea: number, list: Placement[] | null) {
+  if (!list) {
+    db.prepare('DELETE FROM person_areas WHERE person_id = ? AND area_id = ?').run(personId, mainArea);
+    return;
+  }
+  db.prepare('DELETE FROM person_areas WHERE person_id = ?').run(personId);
+  list.forEach((x, i) => insertPlacement(personId, x, i));
+}
+
+/** Agrega a alguien ya registrado a otra área, con el cargo que tiene ahí. */
+app.post('/api/people/:id/areas', requireAdmin, (req, res) => {
+  const id = optId(req.params.id)!;
+  const person = db.prepare('SELECT area_id FROM people WHERE id = ?').get(id) as { area_id: number } | undefined;
+  if (!person) throw new HttpError(404, 'La persona no existe');
+  const x = placementInput(req.body, person.area_id);
+  if (db.prepare('SELECT 1 FROM person_areas WHERE person_id = ? AND area_id = ?').get(id, x.area_id)) {
+    throw new HttpError(400, 'Esa persona ya está en esa área');
+  }
+  const { n } = db.prepare('SELECT COUNT(*) AS n FROM person_areas WHERE person_id = ?').get(id) as { n: number };
+  insertPlacement(id, x, n);
+  res.status(201).json({ id });
+});
+
 app.post('/api/people', requireAdmin, (req, res) => {
   const p = personInput(req.body);
-  const r = db
-    .prepare(
-      `INSERT INTO people (area_id, reports_to, name, position, phone, extension, email, is_head, head_title, sort_order)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    )
-    .run(p.area_id, p.reports_to, p.name, p.position, p.phone, p.extension, p.email, p.is_head, p.head_title, p.sort_order);
-  res.status(201).json({ id: Number(r.lastInsertRowid) });
+  const places = placementsInput(req.body, p.area_id);
+  const id = tx(() => {
+    const r = db
+      .prepare(
+        `INSERT INTO people (area_id, reports_to, name, position, phone, extension, email, is_head, head_title, sort_order)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(p.area_id, p.reports_to, p.name, p.position, p.phone, p.extension, p.email, p.is_head, p.head_title, p.sort_order);
+    savePlacements(Number(r.lastInsertRowid), p.area_id, places);
+    return Number(r.lastInsertRowid);
+  });
+  res.status(201).json({ id });
 });
 
 app.put('/api/people/:id', requireAdmin, (req, res) => {
   const id = optId(req.params.id)!;
   if (!exists('people', id)) throw new HttpError(404, 'La persona no existe');
   const p = personInput(req.body, id);
-  db.prepare(
-    `UPDATE people SET area_id = ?, reports_to = ?, name = ?, position = ?, phone = ?, extension = ?,
-     email = ?, is_head = ?, head_title = ?, sort_order = ? WHERE id = ?`,
-  ).run(p.area_id, p.reports_to, p.name, p.position, p.phone, p.extension, p.email, p.is_head, p.head_title, p.sort_order, id);
+  const places = placementsInput(req.body, p.area_id);
+  tx(() => {
+    db.prepare(
+      `UPDATE people SET area_id = ?, reports_to = ?, name = ?, position = ?, phone = ?, extension = ?,
+       email = ?, is_head = ?, head_title = ?, sort_order = ? WHERE id = ?`,
+    ).run(p.area_id, p.reports_to, p.name, p.position, p.phone, p.extension, p.email, p.is_head, p.head_title, p.sort_order, id);
+    savePlacements(id, p.area_id, places);
+  });
   res.json({ id });
 });
 

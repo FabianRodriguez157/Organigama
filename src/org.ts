@@ -4,9 +4,20 @@ import type { Area, OrgData, Person } from './types';
 export function indexOrg(data: OrgData) {
   const areaById = new Map(data.areas.map((a) => [a.id, a]));
   const personById = new Map(data.people.map((p) => [p.id, p]));
+  // Cada persona en su área principal y, además, en las otras áreas donde tiene un cargo
+  const appearances: Person[] = [
+    ...data.people,
+    ...(data.placements ?? []).flatMap((x) => {
+      const p = personById.get(x.person_id);
+      return p && areaById.has(x.area_id)
+        ? [{ ...p, area_id: x.area_id, position: x.position || p.position, is_head: x.is_head, head_title: x.head_title, sort_order: x.sort_order, reports_to: null, extra: 1 }]
+        : [];
+    }),
+  ];
+  const appearancesOf = (id: number) => appearances.filter((p) => p.id === id);
   const peopleByArea = new Map<number, Person[]>();
   const childAreas = new Map<number, Area[]>();
-  for (const p of data.people) {
+  for (const p of appearances) {
     if (!peopleByArea.has(p.area_id)) peopleByArea.set(p.area_id, []);
     peopleByArea.get(p.area_id)!.push(p);
   }
@@ -16,16 +27,18 @@ export function indexOrg(data: OrgData) {
     childAreas.get(a.parent_id)!.push(a);
   }
 
-  const totals = new Map<number, number>();
-  const total = (id: number, guard = new Set<number>()): number => {
-    if (totals.has(id)) return totals.get(id)!;
-    if (guard.has(id)) return 0;
+  /** Personas distintas en el área y sus subáreas (quien está en varias se cuenta una vez). */
+  const members = new Map<number, Set<number>>();
+  const membersOf = (id: number, guard = new Set<number>()): Set<number> => {
+    if (members.has(id)) return members.get(id)!;
+    if (guard.has(id)) return new Set();
     guard.add(id);
-    const t = (peopleByArea.get(id)?.length ?? 0) +
-      (childAreas.get(id) ?? []).reduce((s, c) => s + total(c.id, guard), 0);
-    totals.set(id, t);
-    return t;
+    const set = new Set((peopleByArea.get(id) ?? []).map((p) => p.id));
+    for (const c of childAreas.get(id) ?? []) for (const m of membersOf(c.id, guard)) set.add(m);
+    members.set(id, set);
+    return set;
   };
+  const total = (id: number) => membersOf(id).size;
 
   const ancestors = (id: number) => {
     const out: Area[] = [];
@@ -59,9 +72,13 @@ export function indexOrg(data: OrgData) {
     }
     return undefined;
   };
-  const teamOf = (p: Person) => data.people.filter((x) => x.id !== p.id && managerOf(x)?.id === p.id);
+  const teamOf = (p: Person) => {
+    const team = new Map<number, Person>();
+    for (const x of appearances) if (x.id !== p.id && !team.has(x.id) && managerOf(x)?.id === p.id) team.set(x.id, x);
+    return [...team.values()];
+  };
 
-  return { areaById, personById, peopleByArea, childAreas, total, ancestors, headOf, managerOf, teamOf };
+  return { areaById, personById, appearances, appearancesOf, peopleByArea, childAreas, total, ancestors, headOf, managerOf, teamOf };
 }
 
 export type OrgIndex = ReturnType<typeof indexOrg>;

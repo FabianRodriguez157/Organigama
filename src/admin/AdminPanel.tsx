@@ -70,7 +70,7 @@ export default function AdminPanel({
       idx.ancestors(id).forEach((a) => areas.add(a.id));
     };
     data.areas.forEach((a) => norm(a.name).includes(n) && addWithAncestors(a.id));
-    data.people.forEach((p) => {
+    idx.appearances.forEach((p) => {
       if (norm(`${p.name} ${p.position} ${p.email}`).includes(n)) {
         people.add(p.id);
         addWithAncestors(p.area_id);
@@ -121,13 +121,15 @@ export default function AdminPanel({
                 key={`p${p.id}`}
                 className={`tr-row person ${selectedKey === `person-${p.id}` ? 'sel' : ''}`}
                 style={{ paddingLeft: 8 + (depth + 1) * 18 + 22 }}
-                onClick={() => edit({ kind: 'person', item: p, n: 0 })}
+                onClick={() => edit({ kind: 'person', item: idx.personById.get(p.id), n: 0 })}
+                title={p.extra ? `Su área principal es ${idx.areaById.get(idx.personById.get(p.id)!.area_id)?.name}` : undefined}
               >
                 <Avatar name={p.name} color={a.color} size={24} />
                 <span className="tr-person">
                   <strong>{p.name}</strong>
                   <small>{p.position}</small>
                 </span>
+                {p.extra ? <span className="tr-extra">también aquí</span> : null}
                 {p.is_head ? <span className="badge">{headLabel(p)}</span> : null}
               </button>
             ))}

@@ -45,6 +45,17 @@ CREATE TABLE IF NOT EXISTS people (
   is_head INTEGER NOT NULL DEFAULT 0,
   sort_order INTEGER NOT NULL DEFAULT 0
 );
+-- Otras áreas donde también aparece una persona, con su cargo en cada una
+CREATE TABLE IF NOT EXISTS person_areas (
+  person_id INTEGER NOT NULL REFERENCES people(id) ON DELETE CASCADE,
+  area_id INTEGER NOT NULL REFERENCES areas(id) ON DELETE RESTRICT,
+  position TEXT NOT NULL DEFAULT '',
+  is_head INTEGER NOT NULL DEFAULT 0,
+  head_title TEXT NOT NULL DEFAULT '',
+  sort_order INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (person_id, area_id)
+);
+CREATE INDEX IF NOT EXISTS idx_person_areas_area ON person_areas(area_id);
 CREATE INDEX IF NOT EXISTS idx_people_area ON people(area_id);
 CREATE INDEX IF NOT EXISTS idx_areas_parent ON areas(parent_id);
 CREATE TABLE IF NOT EXISTS settings (

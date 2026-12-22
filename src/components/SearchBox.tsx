@@ -46,7 +46,7 @@ export default function SearchBox({
       .filter((a) => match(norm(a.name)))
       .slice(0, 4)
       .map((area) => ({ type: 'area', area }));
-    const people: Result[] = data.people
+    const people: Result[] = idx.appearances
       .filter((p) => match(norm(`${p.name} ${p.position} ${p.email} ${idx.areaById.get(p.area_id)?.name ?? ''}`)))
       .slice(0, 8)
       .map((person) => ({ type: 'person', person, area: idx.areaById.get(person.area_id) }));
@@ -111,7 +111,7 @@ export default function SearchBox({
             {results.length === 0 && <div className="search-empty">Sin resultados para “{q}”</div>}
             {results.map((r, i) => (
               <button
-                key={r.type === 'area' ? `a${r.area.id}` : `p${r.person.id}`}
+                key={r.type === 'area' ? `a${r.area.id}` : `p${r.person.id}-${r.person.area_id}`}
                 className={`search-item ${i === active ? 'active' : ''}`}
                 onMouseEnter={() => setActive(i)}
                 onMouseDown={(e) => e.preventDefault()}

@@ -43,6 +43,10 @@ export function visibleOrg<A extends AreaRow, P extends PersonRow>(areas: A[], p
   };
   areas.filter((a) => !a.is_demo).forEach((a) => keepWithAncestors(a.id));
   realPeople.forEach((p) => keepWithAncestors(p.area_id));
+  const real = new Set(realPeople.map((p) => p.id));
+  (db.prepare('SELECT person_id, area_id FROM person_areas').all() as { person_id: number; area_id: number }[])
+    .filter((x) => real.has(x.person_id))
+    .forEach((x) => keepWithAncestors(x.area_id));
   return { areas: areas.filter((a) => keep.has(a.id)), people: realPeople };
 }
 
@@ -59,6 +63,7 @@ export function deleteDemo() {
         .prepare(
           `DELETE FROM areas WHERE is_demo = 1
              AND NOT EXISTS (SELECT 1 FROM people p WHERE p.area_id = areas.id)
+             AND NOT EXISTS (SELECT 1 FROM person_areas x WHERE x.area_id = areas.id)
              AND NOT EXISTS (SELECT 1 FROM areas c WHERE c.parent_id = areas.id)`,
         )
         .run().changes,

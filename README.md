@@ -49,6 +49,14 @@ También se puede cargar desde la consola con `npm run seed:demo` (o `npm run se
 
 **Ajustes → Limpiar organigrama → Vaciar todo** elimina todas las áreas y personas, incluidas las tuyas y las de ejemplo ocultas. Los usuarios y ajustes se mantienen. Importar un Excel en modo «Reemplazar» también borra todo.
 
+## Una persona en varias áreas
+
+Cada persona se registra una vez y puede aparecer en varias áreas con un cargo distinto en cada una (y como responsable, si corresponde). Su teléfono y correo son los mismos en todas, y en los totales se cuenta una sola vez.
+
+- Al agregar una persona en un área, elige **Ya está registrada** y búscala.
+- O al editarla, usa **También está en → Agregar a otra área**.
+- En Excel, pon una fila por cada área. La primera es su área principal.
+
 ## Importar desde Excel
 
 En **Administrar → Excel**:

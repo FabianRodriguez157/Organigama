@@ -48,6 +48,9 @@ export const HEAD_TITLES: { value: HeadTitle; label: string }[] = [
   { value: 'presidente', label: 'Presidente' },
 ];
 /** Etiqueta del responsable ("Gerente", "Director"...); vacío si no es responsable. */
+/** Los cargos de una persona van separados por " · "; se muestran uno por línea. */
+export const positionsOf = (position: string) => position.split(' · ').map((s) => s.trim()).filter(Boolean);
+
 export function headLabel(p: { is_head: number; head_title?: string | null }): string {
   if (!p.is_head) return '';
   return HEAD_TITLES.find((h) => h.value === p.head_title)?.label ?? 'Jefe';

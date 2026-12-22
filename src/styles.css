@@ -296,19 +296,16 @@ h1, h2, h3, h4, p { margin: 0; }
 
 /* subáreas dentro del área ampliada */
 .sub-section { margin-top: 36px; padding-top: 24px; border-top: 1px dashed var(--line-2); }
-/* Con personas en el área, las áreas que dependen de ella van abajo del todo y bien separadas */
-.sub-section.low { margin-top: auto; border-top: 0; padding-top: 110px; }
-.sub-section.low h3 { padding-top: 24px; border-top: 1px dashed var(--line-2); }
+/* Con personas en el área, las áreas que dependen de ella van abajo del todo */
+.sub-section.low { margin-top: auto; border-top: 0; padding-top: 56px; }
 .sub-section h3 { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); text-align: center; margin-bottom: 14px; }
-.sub-cards { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; }
+.sub-cards { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
 .sub-card {
-  width: 230px; display: flex; flex-direction: column; gap: 6px; padding: 14px 16px; text-align: left; border: 0; border-radius: 16px; color: var(--fg);
-  background: linear-gradient(145deg, var(--c), color-mix(in srgb, var(--c) 72%, #000));
-  box-shadow: 0 10px 24px -12px color-mix(in srgb, var(--c) 70%, transparent); transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+  display: flex; align-items: center; justify-content: center; min-height: 40px; max-width: 220px; padding: 8px 14px; border: 0; border-radius: 11px;
+  color: var(--fg); font-size: 13.5px; font-weight: 600; line-height: 1.2; text-align: center;
+  background: linear-gradient(145deg, var(--c), color-mix(in srgb, var(--c) 78%, #000)); transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
 }
-.sub-card:hover { transform: translateY(-3px); }
-.sub-card strong { font-size: 16px; line-height: 1.2; }
-.sub-card small { font-size: 12.5px; opacity: 0.9; }
+.sub-card:hover { transform: translateY(-2px); }
 
 /* árbol de personas */
 .pt-node { display: flex; flex-direction: column; align-items: center; position: relative; }
@@ -333,17 +330,17 @@ h1, h2, h3, h4, p { margin: 0; }
 .pt-grid.flat { width: 100%; border: 0; background: transparent; padding: 0; }
 
 .person-chip {
-  position: relative; display: flex; align-items: center; gap: 11px; width: 240px; padding: 10px 12px; text-align: left;
+  position: relative; display: flex; align-items: center; gap: 11px; width: max-content; min-width: 240px; max-width: 380px; padding: 10px 12px; text-align: left;
   border-radius: 14px; border: 1px solid var(--line); background: var(--surface); box-shadow: var(--shadow-sm);
   transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.18s, border-color 0.18s;
 }
-.pt-grid .person-chip { width: auto; }
+.pt-grid .person-chip { width: auto; min-width: 0; max-width: none; }
 .person-chip:hover { transform: translateY(-2px); box-shadow: var(--shadow); border-color: color-mix(in srgb, var(--c) 45%, var(--line)); }
-.person-chip.head { width: 280px; padding: 14px 16px; border: 1.5px solid color-mix(in srgb, var(--c) 40%, var(--line)); background: linear-gradient(180deg, color-mix(in srgb, var(--c) 6%, var(--surface)), var(--surface)); }
+.person-chip.head { min-width: 280px; max-width: 440px; padding: 14px 16px; border: 1.5px solid color-mix(in srgb, var(--c) 40%, var(--line)); background: linear-gradient(180deg, color-mix(in srgb, var(--c) 6%, var(--surface)), var(--surface)); }
 .person-chip.hl { box-shadow: 0 0 0 3px color-mix(in srgb, var(--c) 45%, transparent), var(--shadow); border-color: var(--c); }
 .chip-text { display: flex; flex-direction: column; min-width: 0; flex: 1; }
 .chip-text strong { font-size: 14px; line-height: 1.25; }
-.chip-text small { font-size: 12.5px; color: var(--muted); line-height: 1.3; margin-top: 2px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.chip-text small { font-size: 12.5px; color: var(--muted); line-height: 1.3; margin-top: 2px; overflow-wrap: anywhere; }
 .person-chip .badge { position: absolute; top: -9px; right: 12px; background: var(--c); color: var(--fg, #fff); box-shadow: 0 0 0 2px var(--surface); }
 .detail-panel .person-chip .badge { color: #fff; }
 
@@ -668,3 +665,14 @@ body, .topbar, .tree-pane, .editor-pane, .panel-card, .detail-panel, .person-car
 .pick-text small { color: var(--muted); }
 .pick-warn { color: var(--danger); font-size: 13px; margin: -6px 0 14px; }
 @media (max-width: 700px) { .place-row { grid-template-columns: 1fr auto; } .place-row select, .place-row input { grid-column: 1; } .place-row .icon-btn { grid-column: 2; grid-row: 1; } }
+
+/* Áreas y cargos en la ficha de una persona */
+.person-card.wide { width: min(620px, 100%); }
+.area-list { display: grid; grid-template-columns: 1fr; gap: 6px; }
+.wide .area-list { grid-template-columns: 1fr 1fr; }
+.area-list.nested .mini-person:not(.sub) { grid-column: 1 / -1; background: var(--soft); }
+.area-list.nested .mini-person:not(.sub):not(:first-child) { margin-top: 8px; }
+@media (max-width: 600px) { .wide .area-list { grid-template-columns: 1fr; } }
+.mini-list .mini-person { flex: none; }
+.role-list { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.role-list li { font-size: 13px; padding: 5px 11px; border-radius: 10px; background: var(--soft); color: var(--ink-2); }

@@ -569,6 +569,10 @@ export default function MapView({
             person={person}
             idx={idx}
             onClose={() => setPerson(null)}
+            onSelectArea={(id) => {
+              setPerson(null);
+              openArea(id);
+            }}
             onSelectPerson={(p) => {
               if (p.area_id !== person.area_id) openArea(p.area_id);
               setPerson(p);

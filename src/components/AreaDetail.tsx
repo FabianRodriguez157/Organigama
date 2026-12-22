@@ -1,7 +1,7 @@
 import { useMemo, useState, type CSSProperties } from 'react';
 import { motion } from 'framer-motion';
 import { ChevronRight, Layers, Search, Users, X } from 'lucide-react';
-import { headLabel, type Area, type Person, type Rect } from '../types';
+import { headLabel, positionsOf, type Area, type Person, type Rect } from '../types';
 import { peopleTree, type OrgIndex, type PNode } from '../org';
 import { norm, readableText } from '../utils';
 import Avatar from './Avatar';
@@ -12,7 +12,9 @@ function PersonChip({ p, color, highlight, onClick }: { p: Person; color: string
       <Avatar name={p.name} color={color} size={p.is_head ? 46 : 38} />
       <span className="chip-text">
         <strong>{p.name}</strong>
-        <small>{p.position}</small>
+        {positionsOf(p.position).map((c, i) => (
+          <small key={i}>{c}</small>
+        ))}
       </span>
       {p.is_head ? <span className="badge">{headLabel(p)}</span> : null}
     </button>
@@ -196,21 +198,16 @@ export default function AreaDetail({
               <div className={`sub-section ${people.length ? 'low' : ''}`}>
                 <h3>Áreas que dependen de {area.name}</h3>
                 <div className="sub-cards">
-                  {subAreas.map((s) => {
-                    const head = idx.headOf(s.id);
-                    return (
-                      <button
-                        key={s.id}
-                        className="sub-card"
-                        style={{ '--c': s.color, '--fg': readableText(s.color) } as CSSProperties}
-                        onClick={() => onSelectArea(s.id)}
-                      >
-                        <strong>{s.name}</strong>
-                        {head && <small>{head.name}</small>}
-                        <small>{idx.total(s.id)} personas</small>
-                      </button>
-                    );
-                  })}
+                  {subAreas.map((s) => (
+                    <button
+                      key={s.id}
+                      className="sub-card"
+                      style={{ '--c': s.color, '--fg': readableText(s.color) } as CSSProperties}
+                      onClick={() => onSelectArea(s.id)}
+                    >
+                      {s.name}
+                    </button>
+                  ))}
                 </div>
               </div>
             )}

@@ -3,7 +3,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { Layers, LocateFixed, LogOut, Minus, Network, Plus, Settings, Users } from 'lucide-react';
 import { headLabel, type Area, type OrgData, type Person, type Rect, type User } from '../types';
 import { indexOrg } from '../org';
-import { LABEL_H, layoutAreas, NH, NW } from '../layout';
+import { LABEL_H, layoutAreas, NH, NW, type Region } from '../layout';
 import { clamp, readableText } from '../utils';
 import SearchBox from './SearchBox';
 import AreaDetail from './AreaDetail';
@@ -15,6 +15,7 @@ type Cam = { x: number; y: number; k: number };
 const MIN_K = 0.18; // si el organigrama no cabe con este zoom, se permite alejar hasta que quepa
 const MAX_K = 2.2;
 const FAR_K = 0.5; // por debajo de este zoom, las áreas se ven como bloques grandes con su nombre
+const OVERVIEW_K = 0.3; // por debajo de este zoom, cada área grande se engloba en un solo bloque de color
 const TOP_GAP = 76; // espacio de la barra superior
 
 const easeInOut = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
@@ -39,6 +40,7 @@ export default function MapView({
   const anim = useRef(0);
   const drag = useRef({ down: false, moved: false, sx: 0, sy: 0, cx: 0, cy: 0, id: -1 });
   const [far, setFar] = useState(false);
+  const [overview, setOverview] = useState(false);
   const [zoomPct, setZoomPct] = useState(100);
   const [grabbing, setGrabbing] = useState(false);
   const [lost, setLost] = useState(false); // el organigrama quedó fuera de vista o muy lejos
@@ -54,7 +56,10 @@ export default function MapView({
   const apply = useCallback(() => {
     const { x, y, k } = cam.current;
     if (worldRef.current) worldRef.current.style.transform = `translate3d(${x}px, ${y}px, 0) scale(${k})`;
+    // La letra de los bloques nunca baja de cierto tamaño en pantalla (ver .region)
+    if (k < OVERVIEW_K) worldRef.current?.style.setProperty('--k', String(k));
     setFar(k < FAR_K);
+    setOverview(k < OVERVIEW_K);
     setZoomPct(Math.round(k * 100));
 
     // ¿Cuánto del organigrama se ve? Si casi nada, o quedó muy chico, se ofrece centrarlo.
@@ -332,6 +337,39 @@ export default function MapView({
     </button>
   ));
 
+  /** Acerca la cámara a un bloque hasta que se lean sus áreas. */
+  const zoomToRegion = (r: Region) => {
+    const vp = vpRef.current!;
+    const k = Math.min((vp.clientWidth - 80) / r.w, (vp.clientHeight - TOP_GAP - 80) / r.h);
+    animateTo(camFor(r, clamp(k, OVERVIEW_K + 0.04, 0.9)), 650);
+  };
+  const regions = layout.regions.map((r) => {
+    const n = idx.total(r.area.id);
+    return (
+      <button
+        key={r.area.id}
+        className={`region ${r.side ? 'side' : ''}`}
+        style={
+          { left: r.x, top: r.y, width: r.w, height: r.h, '--c': r.area.color, '--fg': readableText(r.area.color), '--size': `${r.size}px` } as CSSProperties
+        }
+        onClick={() => {
+          if (drag.current.moved) return;
+          if (r.side) openRef.current(r.area.id);
+          else zoomToRegion(r);
+        }}
+        title={r.side ? `Ver ${r.area.name}` : `Acercar a ${r.area.name}`}
+      >
+        <span className="region-title">
+          {r.lines.map((l, i) => (
+            <span key={i}>{l}{' '}</span>
+          ))}
+          {r.sub && n > 0 && <small>{n} {n === 1 ? 'persona' : 'personas'}</small>}
+        </span>
+      </button>
+    );
+  });
+  const showRegions = overview && layout.regions.length > 0;
+
   /* ------------------------------------------------------------- render */
 
   return (
@@ -370,11 +408,11 @@ export default function MapView({
         onPointerUp={onPointerUp}
         onPointerCancel={onPointerUp}
         onDoubleClick={(e) => {
-          if (!(e.target as HTMLElement).closest('.area-card, .row-label')) zoomBy(1.6);
+          if (!(e.target as HTMLElement).closest('.area-card, .row-label, .region')) zoomBy(1.6);
         }}
       >
         <div className="parallax">
-          <div ref={worldRef} className={`world ${far ? 'far' : ''}`} style={{ width: layout.width, height: layout.height }}>
+          <div ref={worldRef} className={`world ${far ? 'far' : ''} ${showRegions ? 'overview' : ''}`} style={{ width: layout.width, height: layout.height }}>
             <svg className="edges" width={layout.width} height={layout.height} aria-hidden="true">
               {layout.edges.map((e, i) => (
                 <path key={i} d={e.d} style={e.color ? { stroke: e.color } : undefined} />
@@ -382,6 +420,7 @@ export default function MapView({
             </svg>
             {rowLabels}
             {cards}
+            {regions}
           </div>
         </div>
 
@@ -439,7 +478,9 @@ export default function MapView({
                 exit={{ opacity: 0 }}
                 transition={{ duration: 0.2 }}
               >
-                Arrastra para moverte · Rueda para acercar · Clic en un área para abrirla
+                {showRegions
+                  ? 'Clic en un bloque para acercarte a esa área · Arrastra para moverte'
+                  : 'Arrastra para moverte · Rueda para acercar · Clic en un área para abrirla'}
               </motion.div>
             )}
           </AnimatePresence>

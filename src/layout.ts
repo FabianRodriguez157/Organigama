@@ -25,7 +25,22 @@ export type LNode = {
   cols: number;
 };
 
+/** Bloque que engloba un área grande con todo lo que contiene (vista de lejos). */
+export type Region = {
+  area: Area;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  /** true = tarjeta suelta por encima de los bloques (ej. Directorio): su nombre va al costado */
+  side: boolean;
+  lines: string[];
+  size: number; // tamaño del título, en píxeles del mapa
+  sub: boolean; // hay sitio para mostrar cuántas personas tiene
+};
+
 export type Layout = {
+  regions: Region[];
   nodes: LNode[];
   /** Títulos de las filas aparte */
   labels: LNode[];
@@ -34,6 +49,76 @@ export type Layout = {
   height: number;
   byId: Map<number, LNode>;
 };
+
+const PAD = 12; // margen de cada bloque alrededor de sus tarjetas
+
+/** Reparte el título en las líneas que permiten la letra más grande dentro de w × h. */
+function fitTitle(name: string, w: number, h: number) {
+  const words = name.replace(/^área\s+(de\s+)?/i, '').split(/\s+/).filter(Boolean);
+  if (!words.length) words.push(name);
+  words[0] = words[0][0].toUpperCase() + words[0].slice(1);
+  let best = { lines: [words.join(' ')], size: 0 };
+  for (let max = 1; max <= Math.min(4, words.length); max++) {
+    // ancho mínimo de línea con el que el texto cabe en `max` líneas
+    for (let width = Math.max(...words.map((x) => x.length)); ; width++) {
+      const lines: string[] = [];
+      for (const x of words) {
+        const last = lines[lines.length - 1];
+        if (last && last.length + 1 + x.length <= width) lines[lines.length - 1] = `${last} ${x}`;
+        else lines.push(x);
+      }
+      if (lines.length > max) continue;
+      const longest = Math.max(...lines.map((l) => l.length));
+      const size = Math.min(210, (w * 0.92) / (longest * 0.58), (h * 0.84) / (lines.length * 1.1));
+      if (size > best.size) best = { lines, size };
+      break;
+    }
+  }
+  // Un guion que queda al final de una línea sobra
+  best.lines = best.lines.map((l, i) => (i < best.lines.length - 1 ? l.replace(/\s[-–·]$/, '') : l));
+  return best;
+}
+
+/**
+ * Bloques para la vista de lejos: se baja desde la raíz mientras haya una sola rama
+ * y, donde el organigrama se abre, cada rama (y cada fila aparte) es un bloque.
+ */
+function buildRegions(roots: LNode[]): Region[] {
+  const blocks: LNode[] = [];
+  const trunk: LNode[] = [];
+  let level = roots;
+  while (level.length === 1 && level[0].children.length + level[0].rows.length > 0) {
+    trunk.push(level[0]);
+    blocks.push(...level[0].rows);
+    level = level[0].children;
+  }
+  blocks.push(...level);
+  if (blocks.length < 2) return [];
+
+  const region = (n: LNode): Region => {
+    let [x1, y1, x2, y2] = [Infinity, Infinity, -Infinity, -Infinity];
+    const grow = (c: LNode) => {
+      const label = labelsOnly.has(c);
+      x1 = Math.min(x1, label ? Infinity : c.x);
+      y1 = Math.min(y1, c.y);
+      x2 = Math.max(x2, label ? -Infinity : c.x + NW);
+      y2 = Math.max(y2, c.y + (label ? LABEL_H : NH));
+      c.rows.forEach((r) => {
+        labelsOnly.add(r);
+        grow(r);
+      });
+      c.children.forEach(grow);
+    };
+    const labelsOnly = new Set<LNode>(trunk.some((t) => t.rows.includes(n)) ? [n] : []);
+    grow(n);
+    const box = { x: x1 - PAD, y: y1 - PAD, w: x2 - x1 + PAD * 2, h: y2 - y1 + PAD * 2 };
+    const t = fitTitle(n.area.name, box.w, box.h);
+    const sub = t.size >= 100 && box.h * 0.9 > t.size * (t.lines.length * 1.1 + 0.75) && box.w * 0.9 > t.size * 0.42 * 12 * 0.55;
+    return { area: n.area, ...box, side: false, ...t, sub };
+  };
+  const side = (n: LNode): Region => ({ area: n.area, x: n.x, y: n.y, w: NW, h: NH, side: true, lines: [n.area.name], size: 96, sub: false });
+  return [...trunk.map(side), ...blocks.map(region)];
+}
 
 /** Codo con esquinas redondeadas entre (x1,y1) y (x2,y2) pasando por midY. */
 function elbow(x1: number, y1: number, x2: number, y2: number, midY: number) {
@@ -193,6 +278,7 @@ export function layoutAreas(areas: Area[]): Layout {
   roots.forEach(collect);
 
   return {
+    regions: buildRegions(roots),
     nodes,
     labels,
     edges,

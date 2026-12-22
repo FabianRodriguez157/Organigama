@@ -199,6 +199,23 @@ h1, h2, h3, h4, p { margin: 0; }
 .row-label { position: absolute; display: flex; align-items: flex-end; padding: 0 0 2px 16px; border: 0; background: transparent; white-space: nowrap; font: inherit; font-weight: 700; font-size: 24px; color: color-mix(in srgb, var(--c) 70%, var(--ink)); cursor: pointer; }
 .row-label:hover { text-decoration: underline; }
 .world.far .row-label { font-size: 44px; line-height: 1; }
+/* Vista de lejos: cada área grande se engloba en un bloque de su color */
+.region {
+  position: absolute; display: grid; place-items: center; padding: 0; border: 0; border-radius: 44px; font: inherit; cursor: pointer;
+  background: color-mix(in srgb, var(--c) 86%, transparent); color: var(--fg);
+  opacity: 0; visibility: hidden; transition: opacity 0.25s, visibility 0.25s, background-color 0.15s;
+}
+.world.overview .region { opacity: 1; visibility: visible; }
+.region:hover, .region:focus-visible { outline: none; background: var(--c); }
+.region-title {
+  display: flex; flex-direction: column; align-items: center; white-space: nowrap; font-weight: 700; line-height: 1.1;
+  font-size: max(var(--size), calc(11px / var(--k, 0.15)));
+}
+.region-title small { font-size: max(0.42em, calc(10px / var(--k, 0.15))); font-weight: 600; opacity: 0.85; margin-top: 0.45em; }
+.region.side { background: transparent; box-shadow: none; color: var(--ink); place-items: center start; }
+.region.side:hover { background: transparent; text-decoration: underline; }
+.region.side .region-title { position: absolute; left: calc(100% + 60px); font-size: max(var(--size), calc(13px / var(--k, 0.15))); }
+.world.overview .row-label { visibility: hidden; }
 
 .area-card {
   position: absolute; display: flex; flex-direction: column; justify-content: space-between; text-align: left;

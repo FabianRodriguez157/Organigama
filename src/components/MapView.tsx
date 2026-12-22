@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Layers, LocateFixed, LogOut, Minus, Network, Plus, Settings, Users } from 'lucide-react';
+import { LayoutGrid, Layers, LocateFixed, LogOut, Minus, Network, Plus, Settings, Users } from 'lucide-react';
 import { headLabel, type Area, type OrgData, type Person, type Rect, type User } from '../types';
 import { indexOrg } from '../org';
 import { LABEL_H, layoutAreas, NH, NW, type Region } from '../layout';
@@ -16,6 +16,7 @@ const MIN_K = 0.18; // si el organigrama no cabe con este zoom, se permite aleja
 const MAX_K = 2.2;
 const FAR_K = 0.5; // por debajo de este zoom, las áreas se ven como bloques grandes con su nombre
 const OVERVIEW_K = 0.3; // por debajo de este zoom, cada área grande se engloba en un solo bloque de color
+const GROUP_KEY = 'organigrama-bloques'; // preferencia de este navegador: 'no' = ver siempre el mapa completo
 const TOP_GAP = 76; // espacio de la barra superior
 
 const easeInOut = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
@@ -41,6 +42,7 @@ export default function MapView({
   const drag = useRef({ down: false, moved: false, sx: 0, sy: 0, cx: 0, cy: 0, id: -1 });
   const [far, setFar] = useState(false);
   const [overview, setOverview] = useState(false);
+  const [grouped, setGrouped] = useState(() => localStorage.getItem(GROUP_KEY) !== 'no');
   const [zoomPct, setZoomPct] = useState(100);
   const [grabbing, setGrabbing] = useState(false);
   const [lost, setLost] = useState(false); // el organigrama quedó fuera de vista o muy lejos
@@ -181,6 +183,13 @@ export default function MapView({
   };
 
   const recenter = () => animateTo(fitCam(), 650);
+
+  /** Cambia entre los bloques por área y el organigrama completo, y lo muestra entero. */
+  const toggleGrouped = () => {
+    localStorage.setItem(GROUP_KEY, grouped ? 'no' : 'si');
+    setGrouped(!grouped);
+    recenter();
+  };
 
   // Tecla C: centrar el organigrama (si no se está escribiendo)
   const recenterRef = useRef(recenter);
@@ -402,7 +411,7 @@ export default function MapView({
       </button>
     );
   });
-  const showRegions = overview && layout.regions.length > 0;
+  const showRegions = grouped && overview && layout.regions.length > 0;
 
   /* ------------------------------------------------------------- render */
 
@@ -485,6 +494,16 @@ export default function MapView({
 
       {data.areas.length > 0 && (
         <>
+          {layout.regions.length > 0 && (
+            <button
+              className="btn ghost view-btn"
+              onClick={toggleGrouped}
+              title={grouped ? 'Ver todos los cuadros, sin agruparlos en bloques' : 'Agrupar en bloques por área al alejarse'}
+            >
+              {grouped ? <Network size={17} /> : <LayoutGrid size={17} />}
+              {grouped ? 'Ver organigrama completo' : 'Ver por áreas'}
+            </button>
+          )}
           <div className="zoom-ctl" role="group" aria-label="Zoom">
             <button className="icon-btn" onClick={() => zoomBy(1.35)} aria-label="Acercar">
               <Plus size={18} />
